@@ -34,6 +34,20 @@ const MouseMoveOverlay: React.FC<PropsWithChildren<MouseMoveOverlayProps>> = ({
     return () => clearTimeout(timeoutRef.current)
   }, [videoPaused, preventAutoHide, delay, setShowControls])
 
+  const handleUserActivity = () => {
+    clearTimeout(timeoutRef.current)
+    if (document.hasFocus() || videoPaused || preventAutoHide) {
+      setShowControls(true)
+      if (!videoPaused && !preventAutoHide) {
+        timeoutRef.current = window.setTimeout(() => {
+          setShowControls(false)
+        }, delay)
+      }
+    } else {
+      setShowControls(false)
+    }
+  }
+
   return (
     <div className="fixed top-0 right-0 bottom-0 left-0">
       <div
@@ -52,19 +66,8 @@ const MouseMoveOverlay: React.FC<PropsWithChildren<MouseMoveOverlayProps>> = ({
             setShowControls(false)
           }
         }}
-        onMouseMove={() => {
-          clearTimeout(timeoutRef.current)
-          if (document.hasFocus() || videoPaused || preventAutoHide) {
-            setShowControls(true)
-            if (!videoPaused && !preventAutoHide) {
-              timeoutRef.current = window.setTimeout(() => {
-                setShowControls(false)
-              }, delay)
-            }
-          } else {
-            setShowControls(false)
-          }
-        }}
+        onMouseMove={handleUserActivity}
+        onClickCapture={handleUserActivity}
       >
         {children}
       </div>
