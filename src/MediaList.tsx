@@ -26,21 +26,16 @@ const MediaList: React.FC<MediaListProps> = ({
   const listRef = useRef<HTMLDivElement>(null)
   const wasOpenRef = useRef(false)
 
-  // Keep the current media centered in the list: jump there when the list opens,
-  // and scroll smoothly when the current media changes while it is open.
   useLayoutEffect(() => {
-    const wasOpen = wasOpenRef.current
+    const justOpened = isOpen && !wasOpenRef.current
     wasOpenRef.current = isOpen
-    if (!isOpen) return
+    if (!justOpened) return
 
     const list = listRef.current
     const item = list?.children[currentIndex] as HTMLElement | undefined
     if (!list || !item) return
 
-    list.scrollTo({
-      top: item.offsetTop + item.offsetHeight / 2 - list.clientHeight / 2,
-      behavior: wasOpen ? "smooth" : "instant",
-    })
+    list.scrollTop = item.offsetTop + item.offsetHeight / 2 - list.clientHeight / 2
   }, [isOpen, currentIndex])
 
   return (
