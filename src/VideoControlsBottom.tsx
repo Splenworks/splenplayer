@@ -50,7 +50,7 @@ const VideoControlsBottom: React.FC<VideoControlsBottomProps> = ({
   subtitleOffsetMs,
   changeSubtitleOffsetBy,
 }) => {
-  const { isPaused, togglePlayPause, currentTime, totalTime, volume, handleVolumeChange, playSpeed, handlePlaybackSpeed } = usePlayback()
+  const { isPaused, togglePlayPause, currentTime, totalTime, volume, handleVolumeChange, isPlaySpeedSupported, playSpeed, handlePlaybackSpeed } = usePlayback()
   const { isFullScreen, toggleFullScreen } = useFullScreen()
   return (
     <div className="absolute right-0 bottom-11 left-0 mx-4 flex items-end justify-between">
@@ -106,9 +106,11 @@ const VideoControlsBottom: React.FC<VideoControlsBottomProps> = ({
             />
           </div>
         )}
-        <div className={twMerge("relative", !hasSubtitles && "mr-0.5")}>
-          <PlaySpeedControl playSpeed={playSpeed} handlePlaybackSpeed={handlePlaybackSpeed} />
-        </div>
+        {isPlaySpeedSupported && (
+          <div className={twMerge("relative", !hasSubtitles && "mr-0.5")}>
+            <PlaySpeedControl playSpeed={playSpeed} handlePlaybackSpeed={handlePlaybackSpeed} />
+          </div>
+        )}
         <FullScreenButton
           isFullScreen={isFullScreen}
           onClick={() => {

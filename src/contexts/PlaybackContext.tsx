@@ -1,8 +1,9 @@
 import { createContext } from "react"
 import type React from "react"
+import type { PlayableMedia } from "../types/PlayableMedia"
 
 export const PlaybackContext = createContext<{
-  videoRef: React.RefObject<HTMLVideoElement | null>
+  videoRef: React.RefObject<PlayableMedia | null>
   isPaused: boolean
   isAudio: boolean
   currentTime: string
@@ -13,6 +14,7 @@ export const PlaybackContext = createContext<{
   handleSeek: (e: React.ChangeEvent<HTMLInputElement>) => void
   volume: string
   handleVolumeChange: (value: string) => void
+  isPlaySpeedSupported: boolean
   playSpeed: number
   handlePlaybackSpeed: (speed: number) => void
 }>({
@@ -27,6 +29,7 @@ export const PlaybackContext = createContext<{
   handleSeek: () => {},
   volume: "0.5",
   handleVolumeChange: () => {},
+  isPlaySpeedSupported: true,
   playSpeed: 1,
   handlePlaybackSpeed: () => {},
 })

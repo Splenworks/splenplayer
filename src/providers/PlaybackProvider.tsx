@@ -1,12 +1,14 @@
 import { type PropsWithChildren, useCallback, useEffect, useState } from "react"
 import type React from "react"
 import { PlaybackContext } from "../contexts/PlaybackContext"
+import type { PlayableMedia } from "../types/PlayableMedia"
 
 interface PlaybackProviderProps {
-  videoRef: React.RefObject<HTMLVideoElement | null>
+  videoRef: React.RefObject<PlayableMedia | null>
   isPaused: boolean
   setIsPaused: React.Dispatch<React.SetStateAction<boolean>>
   isAudio: boolean
+  isPlaySpeedSupported: boolean
   currentTime: string
   totalTime: string
   seekValue: string
@@ -18,6 +20,7 @@ export const PlaybackProvider: React.FC<PropsWithChildren<PlaybackProviderProps>
   isPaused,
   setIsPaused,
   isAudio,
+  isPlaySpeedSupported,
   currentTime,
   totalTime,
   seekValue,
@@ -32,13 +35,14 @@ export const PlaybackProvider: React.FC<PropsWithChildren<PlaybackProviderProps>
     if (video) {
       video.volume = Number(volume)
     }
-  }, [volume, videoRef])
+    // isPlaySpeedSupported changes when another player takes over, which needs the volume too.
+  }, [volume, videoRef, isPlaySpeedSupported])
 
   const togglePlayPause = useCallback(() => {
     const video = videoRef.current
     if (video) {
       if (video.paused || video.ended) {
-        video.play()
+        video.play().catch(() => setIsPaused(videoRef.current?.paused ?? true))
         setIsPaused(false)
       } else {
         video.pause()
@@ -72,7 +76,7 @@ export const PlaybackProvider: React.FC<PropsWithChildren<PlaybackProviderProps>
   const handlePlaybackSpeed = useCallback(
     (speed: number) => {
       const video = videoRef.current
-      if (video) {
+      if (video?.playbackRate !== undefined) {
         video.playbackRate = speed
         setPlaySpeed(speed)
       }
@@ -94,6 +98,7 @@ export const PlaybackProvider: React.FC<PropsWithChildren<PlaybackProviderProps>
         handleSeek,
         volume,
         handleVolumeChange,
+        isPlaySpeedSupported,
         playSpeed,
         handlePlaybackSpeed,
       }}

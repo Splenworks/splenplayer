@@ -7,6 +7,7 @@ import TranscodingOverlay from "./TranscodingOverlay"
 import { PlaybackProvider } from "./providers/PlaybackProvider"
 import { SubtitleProvider } from "./providers/SubtitleProvider"
 import type { MediaFile } from "./types/MediaFiles"
+import type { PlayableMedia } from "./types/PlayableMedia"
 import { getMediaSourceKey } from "./utils/getMediaFiles"
 import { hashCode } from "./utils/hashCode"
 import { formatTime } from "./utils/number"
@@ -23,7 +24,7 @@ interface PlayerProps {
 }
 
 const Player: React.FC<PlayerProps> = ({ mediaFiles, currentIndex, setCurrentIndex, exit, setMedia }) => {
-  const videoRef = useRef<HTMLVideoElement>(null)
+  const videoRef = useRef<PlayableMedia | null>(null)
   const analyzer = useRef<AudioMotionAnalyzer | null>(null)
   const analyzerContainer = useRef<HTMLDivElement | null>(null)
   const [currentTime, setCurrentTime] = useState("00:00")
@@ -34,6 +35,7 @@ const Player: React.FC<PlayerProps> = ({ mediaFiles, currentIndex, setCurrentInd
   const [videoRatio, setVideoRatio] = useState(0)
   const [showControls, setShowControls] = useState(false)
   const [isPaused, setIsPaused] = useState(true)
+  const [isPlaySpeedSupported, setIsPlaySpeedSupported] = useState(true)
   const [isRepeatEnabled, setIsRepeatEnabled] = useState(false)
   const [transcodeStatus, setTranscodeStatus] = useState<TranscodeStatus>({ status: "idle" })
   const { t } = useTranslation()
@@ -47,6 +49,7 @@ const Player: React.FC<PlayerProps> = ({ mediaFiles, currentIndex, setCurrentInd
             : "transcoding.error"
         alert(t(messageKey))
         setTranscodeStatus({ status: "idle" })
+        setIsPaused(true)
         return
       }
       setTranscodeStatus(status)
@@ -101,8 +104,7 @@ const Player: React.FC<PlayerProps> = ({ mediaFiles, currentIndex, setCurrentInd
   }, [currentIndex, isRepeatEnabled, mediaFiles.length, setCurrentIndex])
 
   const handleTimeUpdate = useCallback(
-    (event: React.SyntheticEvent<HTMLVideoElement>) => {
-      const video = event.currentTarget
+    (video: PlayableMedia) => {
       setCurrentTime(formatTime(video.currentTime))
       setSeekValue((video.currentTime / video.duration) * 100 + "")
       setCurrentTimeMs(video.currentTime * 1000)
@@ -118,11 +120,11 @@ const Player: React.FC<PlayerProps> = ({ mediaFiles, currentIndex, setCurrentInd
   )
 
   const handleLoadedMetadata = useCallback(
-    (event: React.SyntheticEvent<HTMLVideoElement>) => {
-      const video = event.currentTarget
+    (video: PlayableMedia) => {
       if (isAudio) {
-        if (!shouldEnableAudioAnalyzer) {
+        if (!shouldEnableAudioAnalyzer || !(video instanceof HTMLVideoElement)) {
           // Remote URLs can fail Web Audio security checks, so keep playback running without the analyzer.
+          // The analyzer also needs a media element to listen to.
           resetAnalyzer()
         } else if (analyzerContainer.current && analyzer.current === null) {
           try {
@@ -152,14 +154,16 @@ const Player: React.FC<PlayerProps> = ({ mediaFiles, currentIndex, setCurrentInd
       }
       setDuration(video.duration)
       setVideoRatio(video.videoWidth / video.videoHeight)
-      video.play().then(() => setIsPaused(false))
+      video.play().then(
+        () => setIsPaused(false),
+        () => setIsPaused(videoRef.current?.paused ?? true),
+      )
     },
     [isAudio, shouldEnableAudioAnalyzer, resetAnalyzer, videoFileHash],
   )
 
   const handleEnded = useCallback(
-    (event: React.SyntheticEvent<HTMLVideoElement>) => {
-      const video = event.currentTarget
+    (video: PlayableMedia) => {
       localStorage.removeItem(videoFileHash)
       if (goToNextMedia()) {
         setShowControls(true)
@@ -181,6 +185,7 @@ const Player: React.FC<PlayerProps> = ({ mediaFiles, currentIndex, setCurrentInd
       isPaused={isPaused}
       setIsPaused={setIsPaused}
       isAudio={isAudio}
+      isPlaySpeedSupported={isPlaySpeedSupported}
       currentTime={currentTime}
       totalTime={totalTime}
       seekValue={seekValue}
@@ -197,6 +202,7 @@ const Player: React.FC<PlayerProps> = ({ mediaFiles, currentIndex, setCurrentInd
             onLoadedMetadata={handleLoadedMetadata}
             onEnded={handleEnded}
             onTranscodeStatusChange={handleTranscodeStatusChange}
+            onPlaySpeedSupportChange={setIsPlaySpeedSupported}
           />
           <AudioOverlay
             analyzerContainerRef={analyzerContainer}

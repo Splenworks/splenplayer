@@ -17,7 +17,13 @@ export default defineConfig({
       workbox: {
         // The ffmpeg.wasm core is ~32MB and only loads for WMA playback —
         // keep it out of the precache manifest so it's fetched on demand.
-        globIgnores: ["**/ffmpeg-core*.wasm", "**/ffmpeg-core*.js"],
+        // The same goes for the decoders that MediabunnyPlayer loads when a file needs them.
+        globIgnores: [
+          "**/ffmpeg-core*.wasm",
+          "**/ffmpeg-core*.js",
+          "**/mediabunny-*.js",
+          "**/hevc-decoder-*.js",
+        ],
       },
     }),
   ],
@@ -27,6 +33,17 @@ export default defineConfig({
   // the package's own file structure intact.
   optimizeDeps: {
     exclude: ["@ffmpeg/ffmpeg", "@ffmpeg/util"],
+  },
+  build: {
+    rolldownOptions: {
+      output: {
+        // This one would be called "dist-[hash].js", which is too vague for globIgnores above.
+        chunkFileNames: ({ moduleIds }) =>
+          moduleIds.some((id) => id.includes("@hevcjs/mediabunny-plugin"))
+            ? "assets/hevc-decoder-[hash].js"
+            : "assets/[name]-[hash].js",
+      },
+    },
   },
   define: {
     APP_VERSION: JSON.stringify(process.env.npm_package_version),

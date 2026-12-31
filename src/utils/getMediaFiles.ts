@@ -8,7 +8,7 @@ const endsWith = (fileName: string, fileExtensions: string[]) => {
 
 const looksLikeVideo = (name: string) => {
   const lowerCasedName = name.toLowerCase()
-  return endsWith(lowerCasedName, [".mp4", ".webm", ".mov", ".avi", ".mkv", ".flv"])
+  return endsWith(lowerCasedName, [".mp4", ".webm", ".mov", ".avi", ".mkv", ".flv", ".ts"])
 }
 
 export const isMkvFileName = (name: string) => {

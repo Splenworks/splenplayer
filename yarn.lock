@@ -1453,6 +1453,26 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@hevcjs/core@npm:1.10.0":
+  version: 1.10.0
+  resolution: "@hevcjs/core@npm:1.10.0"
+  dependencies:
+    mp4box: "npm:^2.4.1"
+  checksum: 10c0/da45216a08608132b9b712c887cbf0b6f7a6f3f97fb3e75eedf3a88f78791a96b99bf44d336003420ebe19f7c0e714f3f2cd6c0a29ad12514ab6411537bb3475
+  languageName: node
+  linkType: hard
+
+"@hevcjs/mediabunny-plugin@npm:^0.2.1":
+  version: 0.2.1
+  resolution: "@hevcjs/mediabunny-plugin@npm:0.2.1"
+  dependencies:
+    "@hevcjs/core": "npm:1.10.0"
+  peerDependencies:
+    mediabunny: ^1.62.0
+  checksum: 10c0/a3a08405728d094f6aa6a08d2aeabe835e02b39ff8ad4a21652c65f774495fec10fce143c40b82e454471085729c85fb12fe67d73114ae1d472f631d6d0f9556
+  languageName: node
+  linkType: hard
+
 "@humanfs/core@npm:^0.19.1":
   version: 0.19.1
   resolution: "@humanfs/core@npm:0.19.1"
@@ -1612,6 +1632,44 @@ __metadata:
   version: 1.1.1
   resolution: "@keyv/serialize@npm:1.1.1"
   checksum: 10c0/b0008cae4a54400c3abf587b8cc2474c6f528ee58969ce6cf9cb07a04006f80c73c85971d6be6544408318a2bc40108236a19a82aea0a6de95aae49533317374
+  languageName: node
+  linkType: hard
+
+"@mediabunny/ac3@npm:^1.66.8":
+  version: 1.66.8
+  resolution: "@mediabunny/ac3@npm:1.66.8"
+  peerDependencies:
+    mediabunny: ^1.0.0
+  checksum: 10c0/c437a14124a87e65c2b837ce2c379552341c98a3eb6ae156007915a99d00cd08a6a2ea26a8ed0efc16eb2d36b61e4e3e4501ff62513d9d5d1e30e29983a8eb57
+  languageName: node
+  linkType: hard
+
+"@mediabunny/dts@npm:^1.66.8":
+  version: 1.66.8
+  resolution: "@mediabunny/dts@npm:1.66.8"
+  peerDependencies:
+    mediabunny: ^1.0.0
+  checksum: 10c0/3c052a45868ed7b79be7ab731e37ac8cd2a4f66e2e7350c0a99525ac15ccf1da3da737e05fc9a4f2382e23b75c62a247333d2fb23b7017062fe7e93d668b4a54
+  languageName: node
+  linkType: hard
+
+"@mediabunny/prores@npm:^1.66.8":
+  version: 1.66.8
+  resolution: "@mediabunny/prores@npm:1.66.8"
+  dependencies:
+    turbores: "npm:^1.2.7"
+  peerDependencies:
+    mediabunny: ^1.49.0
+  checksum: 10c0/0bc743d6f547d55d799013eb53512550e155e59f015c9f7571f1492f0c35a5bfe905d4f561ffa8be9e9a56d61df5f08828e4d6716d2f025dffb77bcf50b7359a
+  languageName: node
+  linkType: hard
+
+"@mediabunny/truehd@npm:^1.66.8":
+  version: 1.66.8
+  resolution: "@mediabunny/truehd@npm:1.66.8"
+  peerDependencies:
+    mediabunny: ^1.0.0
+  checksum: 10c0/4cd5bd83360d3147185e47ab778355f9eb057d88cfe2478f1a7a15dc42d8466570fdea75ed971ea8443fd1c8906df7732001408b5545b30f223533d90d9d71fa
   languageName: node
   linkType: hard
 
@@ -2142,6 +2200,13 @@ __metadata:
   version: 4.65.1
   resolution: "@rollup/rollup-linux-s390x-gnu@npm:4.65.1"
   conditions: os=linux & cpu=s390x & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@rollup/rollup-linux-x64-gnu@npm:4.62.1":
+  version: 4.62.1
+  resolution: "@rollup/rollup-linux-x64-gnu@npm:4.62.1"
+  conditions: os=linux & cpu=x64 & libc=glibc
   languageName: node
   linkType: hard
 
@@ -2739,6 +2804,29 @@ __metadata:
   dependencies:
     tslib: "npm:^2.4.0"
   checksum: 10c0/27947f254efa3f2bc41f47040f57f41c246200c6439a9fd54c69f50940e320022c320275f138e30b543ee81ce69593905dfa7ba0831577ab636f829aafa70701
+  languageName: node
+  linkType: hard
+
+"@types/dom-mediacapture-transform@npm:^0.1.11":
+  version: 0.1.12
+  resolution: "@types/dom-mediacapture-transform@npm:0.1.12"
+  dependencies:
+    "@types/dom-webcodecs": "npm:*"
+  checksum: 10c0/340d31b37dd12c4c145d9cb1e10057376bcbefeb32833bb829a9cea430e04ddc6f5a942479f92ad9f33adb8ee0fe208675cb1f3f1ad501c8e8c50f0a14cd496c
+  languageName: node
+  linkType: hard
+
+"@types/dom-webcodecs@npm:*":
+  version: 0.1.19
+  resolution: "@types/dom-webcodecs@npm:0.1.19"
+  checksum: 10c0/bb6e04daf5c22eda547db38ddc000d978b5af6203a519962859439a14c3455ce89edeea33d9464f698872a3540971c20c7cda354a5535b1a3bc18cbdddcdf843
+  languageName: node
+  linkType: hard
+
+"@types/dom-webcodecs@npm:0.1.13":
+  version: 0.1.13
+  resolution: "@types/dom-webcodecs@npm:0.1.13"
+  checksum: 10c0/16683fd0330fdfbb867affec1c18fd493d88433a4ec66257579adc5d07b07e9492268b4401e9017b7388b13750722365b0392b375e39c84e74f564d5b4f634a4
   languageName: node
   linkType: hard
 
@@ -5458,6 +5546,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"mediabunny@npm:^1.66.8":
+  version: 1.66.8
+  resolution: "mediabunny@npm:1.66.8"
+  dependencies:
+    "@types/dom-mediacapture-transform": "npm:^0.1.11"
+    "@types/dom-webcodecs": "npm:0.1.13"
+  checksum: 10c0/94de15fe85e87e9de76a268d1523f1c61bffb6890d360b87ced651c465069f98460bb00c030659c54469a8fe6baae193c7fa08e4fc605e0a12963bb73f8b850f
+  languageName: node
+  linkType: hard
+
 "mini-svg-data-uri@npm:^1.2.3":
   version: 1.4.4
   resolution: "mini-svg-data-uri@npm:1.4.4"
@@ -5594,6 +5692,13 @@ __metadata:
   bin:
     mkdirp: dist/cjs/src/bin.js
   checksum: 10c0/9f2b975e9246351f5e3a40dcfac99fcd0baa31fbfab615fe059fb11e51f10e4803c63de1f384c54d656e4db31d000e4767e9ef076a22e12a641357602e31d57d
+  languageName: node
+  linkType: hard
+
+"mp4box@npm:^2.4.1":
+  version: 2.6.0
+  resolution: "mp4box@npm:2.6.0"
+  checksum: 10c0/1c0b1af57c4a7208c098ce70bcf5fa9a2e298ea471f60d4692214e5d62e3a8110c375c094912fe82af6ea1907c609c55558f1f9f55314d37f4898a4273038ec5
   languageName: node
   linkType: hard
 
@@ -6739,6 +6844,11 @@ __metadata:
     "@ffmpeg/ffmpeg": "npm:^0.12.15"
     "@ffmpeg/util": "npm:^0.12.2"
     "@heroicons/react": "npm:^2.2.0"
+    "@hevcjs/mediabunny-plugin": "npm:^0.2.1"
+    "@mediabunny/ac3": "npm:^1.66.8"
+    "@mediabunny/dts": "npm:^1.66.8"
+    "@mediabunny/prores": "npm:^1.66.8"
+    "@mediabunny/truehd": "npm:^1.66.8"
     "@plussub/srt-vtt-parser": "npm:^2.0.5"
     "@tailwindcss/forms": "npm:^0.5.11"
     "@tailwindcss/vite": "npm:^4.3.3"
@@ -6757,6 +6867,7 @@ __metadata:
     hls.js: "npm:^1.7.3"
     i18next: "npm:^26.5.11"
     i18next-browser-languagedetector: "npm:^8.2.3"
+    mediabunny: "npm:^1.66.8"
     prettier: "npm:^3.9.10"
     prettier-plugin-tailwindcss: "npm:^0.8.1"
     pretty-quick: "npm:^4.2.2"
@@ -7077,6 +7188,18 @@ __metadata:
   version: 2.8.1
   resolution: "tslib@npm:2.8.1"
   checksum: 10c0/9c4759110a19c53f992d9aae23aac5ced636e99887b51b9e61def52611732872ff7668757d4e4c61f19691e36f4da981cd9485e869b4a7408d689f6bf1f14e62
+  languageName: node
+  linkType: hard
+
+"turbores@npm:^1.2.7":
+  version: 1.2.7
+  resolution: "turbores@npm:1.2.7"
+  dependencies:
+    "@rollup/rollup-linux-x64-gnu": "npm:4.62.1"
+  dependenciesMeta:
+    "@rollup/rollup-linux-x64-gnu":
+      optional: true
+  checksum: 10c0/90a1c0eb36f7e591ccf2fd3bfc39df098ef0e96918f107d69fec7253666caaf4db84288e63bdea168b3649e9676a4619aca27202d13c15a4b9753afbc01938c8
   languageName: node
   linkType: hard
 

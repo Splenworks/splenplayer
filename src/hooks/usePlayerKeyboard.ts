@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react"
+import type { PlayableMedia } from "../types/PlayableMedia"
 import { SUBTITLE_OFFSET_STEP_MS } from "../utils/subtitleOffset"
 import { useFullScreen } from "./useFullScreen"
 
@@ -16,7 +17,7 @@ const isSubtitleOffsetDecreaseKey = (event: KeyboardEvent) => {
 }
 
 interface UsePlayerKeyboardOptions {
-  videoRef: RefObject<HTMLVideoElement | null>
+  videoRef: RefObject<PlayableMedia | null>
   exit: () => void
   togglePlayPause: () => void
   goToNextMedia: () => boolean
