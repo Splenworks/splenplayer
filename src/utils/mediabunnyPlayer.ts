@@ -28,6 +28,7 @@ import {
 } from "mediabunny"
 import type { PlayableMedia } from "../types/PlayableMedia"
 import { downmixToStereo } from "./downmix"
+import { ScreenWakeLock } from "./screenWakeLock"
 
 // How far ahead of the playback position audio gets scheduled.
 const AUDIO_LOOKAHEAD_SECONDS = 2
@@ -195,6 +196,7 @@ export class MediabunnyPlayer implements PlayableMedia {
   private lastCatchUpAt = 0
   private lastTimeUpdateAt = 0
 
+  private readonly screenWakeLock = new ScreenWakeLock()
   private animationFrameId = 0
   private intervalId = 0
 
@@ -263,8 +265,7 @@ export class MediabunnyPlayer implements PlayableMedia {
 
   destroy() {
     this.isDestroyed = true
-    this.isPlayRequested = false
-    this.stopClock()
+    this.pause()
     this.videoRunId++
     void this.videoIterator?.return()
     cancelAnimationFrame(this.animationFrameId)
@@ -322,6 +323,7 @@ export class MediabunnyPlayer implements PlayableMedia {
   pause() {
     this.isPlayRequested = false
     this.stopClock()
+    this.screenWakeLock.release()
   }
 
   private seek(time: number) {
@@ -369,6 +371,8 @@ export class MediabunnyPlayer implements PlayableMedia {
   private runClock(audioContext: AudioContext) {
     this.contextTimeAtClockStart = audioContext.currentTime
     this.isClockRunning = true
+    // Music can go on with the screen off.
+    if (this.videoTrack) this.screenWakeLock.request()
   }
 
   private stopClock() {
@@ -385,8 +389,7 @@ export class MediabunnyPlayer implements PlayableMedia {
     if (this.isClockRunning) {
       const time = this.currentTime
       if (time >= this.duration) {
-        this.isPlayRequested = false
-        this.stopClock()
+        this.pause()
         this.ended = true
         this.emitTimeUpdate()
         this.callbacks.onEnded(this)
