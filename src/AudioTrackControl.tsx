@@ -22,8 +22,8 @@ const AudioTrackControl: React.FC<OpenTrackMenuProps> = ({ openTrackMenu, setOpe
         tabIndex={-1}
         aria-label={t("others.audioTracks")}
         className={twJoin(
-          "flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-colors duration-300 ease-in-out focus:outline-hidden",
-          openTrackMenu === "audio" && "bg-zinc-500/50",
+          "flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition duration-300 ease-in-out focus:outline-hidden",
+          openTrackMenu === "audio" && "glass",
         )}
         onKeyDown={(e) => {
           e.preventDefault()

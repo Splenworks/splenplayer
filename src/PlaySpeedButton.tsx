@@ -17,14 +17,14 @@ const PlaySpeedButton: React.FC<PlaySpeedButtonProps> = ({
   return (
     <div
       className={twMerge(
-        "play-speed-button z-10 flex h-7 min-h-7 w-full shrink-0 cursor-pointer items-center justify-center bg-zinc-500/50",
-        isSelected ? "bg-zinc-300/50 hover:bg-zinc-300/50" : "hover:bg-zinc-400/50",
+        "play-speed-button z-10 flex h-7 min-h-7 w-full shrink-0 cursor-pointer items-center justify-center text-white/85 transition-colors duration-200 ease-in-out",
+        isSelected ? "bg-zinc-500/50 text-white" : "hover:bg-zinc-500/30",
         className,
       )}
       data-play-speed={playSpeed}
       onClick={onClick}
     >
-      <span className="text-xs text-white">{playSpeed.toFixed(1)}x</span>
+      <span className="text-xs">{playSpeed.toFixed(1)}x</span>
     </div>
   )
 }

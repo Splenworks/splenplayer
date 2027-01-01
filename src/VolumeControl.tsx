@@ -2,6 +2,7 @@ import React from "react"
 import { twMerge } from "tailwind-merge"
 import VolumeIcon from "./assets/icons/volume-max.svg?react"
 import MuteIcon from "./assets/icons/volume-mute.svg?react"
+import Slider from "./Slider"
 
 interface VolumeControlProps {
   volume: string
@@ -17,8 +18,8 @@ const VolumeControl: React.FC<VolumeControlProps> = ({
   return (
     <div
       className={twMerge(
-        "hover:bg-opacity-50 flex h-10 w-10 cursor-pointer flex-row-reverse items-center overflow-hidden rounded-full p-1 transition-all duration-300 ease-in-out hover:w-40 hover:bg-zinc-500/50 focus:outline-hidden",
-        expanded && "w-40 bg-zinc-500/50",
+        "flex h-10 w-10 cursor-pointer flex-row-reverse items-center overflow-hidden rounded-full p-1 transition-all duration-300 ease-in-out hover:glass hover:w-40 focus:outline-hidden",
+        expanded && "glass w-40",
       )}
     >
       <button
@@ -34,19 +35,19 @@ const VolumeControl: React.FC<VolumeControlProps> = ({
           <VolumeIcon className="h-6 w-6 text-white" />
         )}
       </button>
-      <input
-        tabIndex={-1}
-        className="mr-0.5 w-24 cursor-pointer accent-white outline-hidden focus:outline-hidden"
-        type="range"
-        min="0"
-        max="1"
-        step="0.1"
-        onChange={(e) => handleVolumeChange(e.currentTarget.value)}
-        onKeyDown={(e) => {
-          e.stopPropagation()
-        }}
-        value={volume}
-      />
+      <div className="mr-0.5 w-24 shrink-0">
+        <Slider
+          tabIndex={-1}
+          min={0}
+          max={1}
+          step="0.1"
+          onChange={(e) => handleVolumeChange(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation()
+          }}
+          value={volume}
+        />
+      </div>
     </div>
   )
 }

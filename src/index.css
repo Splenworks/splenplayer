@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @config '../tailwind.config.js';
 
+/* Makes controls look like the menus (MenuList.tsx). The outline is an inset
+   shadow because a border would move the content when it shows up on hover. */
+@utility glass {
+  @apply bg-zinc-900/50 inset-ring inset-ring-white/10 backdrop-blur-md;
+}
+
 :root {
   font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   font-synthesis: none;

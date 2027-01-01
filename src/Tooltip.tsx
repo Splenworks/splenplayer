@@ -22,7 +22,7 @@ const Tooltip: React.FC<PropsWithChildren<TooltipProps>> = ({
       <div className="peer">{children}</div>
       <div
         className={twJoin(
-          "absolute transform opacity-0 transition-opacity duration-300 ease-in-out peer-hover:opacity-100",
+          "glass absolute w-max rounded-sm px-2 py-1 opacity-0 transition-opacity duration-300 ease-in-out peer-hover:opacity-100",
           place === "top"
             ? "bottom-full -translate-y-2"
             : "top-full translate-y-2",
@@ -32,20 +32,20 @@ const Tooltip: React.FC<PropsWithChildren<TooltipProps>> = ({
               ? "right-0"
               : "left-1/2 -translate-x-1/2",
         )}
-        style={{ width: "max-content" }}
       >
-        <div className="bg-opacity-50 rounded-sm bg-zinc-500/50 px-2 py-1">
-          <p className="text-xs font-normal text-white">{text}</p>
-        </div>
+        <p className="text-xs font-normal text-white">{text}</p>
       </div>
-      <div
+      <svg
+        viewBox="0 0 12 6"
         className={twJoin(
-          "border-opacity-50 absolute left-1/2 -translate-x-1/2 transform border-x-[6px] border-solid border-x-transparent opacity-0 transition-opacity duration-300 ease-in-out peer-hover:opacity-100",
+          "absolute left-1/2 h-1.5 w-3 -translate-x-1/2 fill-zinc-900/50 stroke-white/10 opacity-0 transition-opacity duration-300 ease-in-out peer-hover:opacity-100",
           place === "bottom"
-            ? "top-full translate-y-[2px] border-t-0 border-b-[6px] border-b-zinc-500/50"
-            : "bottom-full -translate-y-[2px] border-t-[6px] border-b-0 border-t-zinc-500/50",
+            ? "top-full translate-y-[2px] rotate-180"
+            : "bottom-full -translate-y-[2px]",
         )}
-      ></div>
+      >
+        <path d="M0 0L6 6L12 0" />
+      </svg>
     </div>
   )
 }

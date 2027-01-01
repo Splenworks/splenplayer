@@ -22,7 +22,7 @@ const RepeatButton: React.FC<RepeatButtonProps> = ({
     <Tooltip text={t("others.repeat")} place="top">
       <IconButton
         svgIcon={RepeatIcon}
-        className={twMerge(isRepeatEnabled && "bg-white hover:bg-white/90")}
+        className={twMerge(isRepeatEnabled && "glass bg-white/75 hover:bg-white/85")}
         iconClassName={twMerge(isRepeatEnabled && "text-black")}
         onClick={() => {
           if (showControls) {

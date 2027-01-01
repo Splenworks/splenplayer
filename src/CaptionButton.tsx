@@ -11,8 +11,8 @@ const CaptionButton: React.FC<CaptionButtonProps> = ({ filled, onToggle, isMenuO
   return (
     <div
       className={twJoin(
-        "flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-colors duration-300 ease-in-out hover:bg-zinc-500/50 focus:outline-hidden",
-        isMenuOpen && "bg-zinc-500/50",
+        "flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition duration-300 ease-in-out hover:glass focus:outline-hidden",
+        isMenuOpen && "glass",
       )}
       onClick={onToggle}
     >

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react"
-import { twJoin } from "tailwind-merge"
-import { isSafari } from "./utils/browser"
+import Slider from "./Slider"
 import { formatTime } from "./utils/number"
 
 interface ProgressBarProps {
@@ -51,23 +50,17 @@ const ProgressBar: React.FC<ProgressBarProps> = ({ handleSeek, seekValue, durati
       <div className="relative flex w-full items-center">
         {(isSeeking || hoverPercent !== null) && (
           <div
-            className="pointer-events-none absolute -top-7 rounded bg-zinc-800/80 px-2 py-0.5 text-xs font-medium text-white"
+            className="pointer-events-none glass absolute -top-7 rounded px-2 py-0.5 text-xs font-medium text-white"
             style={{ left: `${tooltipPercent}%`, transform: "translateX(-50%)" }}
           >
             {tooltipTime}
           </div>
         )}
-        <input
+        <Slider
           autoFocus
           ref={inputRef}
-          className={twJoin(
-            "w-full cursor-pointer accent-white outline-hidden",
-            isSafari
-            && "h-2 appearance-none rounded-full border border-zinc-500 bg-transparent [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
-          )}
-          type="range"
-          min="0"
-          max="100"
+          min={0}
+          max={100}
           step="0.1"
           onChange={(e) => {
             setLocalSeekValue(e.currentTarget.value)
