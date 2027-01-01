@@ -1,5 +1,6 @@
 import React from "react"
-import { twMerge } from "tailwind-merge"
+import { twJoin, twMerge } from "tailwind-merge"
+import AudioTrackControl from "./AudioTrackControl"
 import CaptionControl from "./CaptionControl"
 import FullScreenButton from "./FullScreenButton"
 import { useFullScreen } from "./hooks/useFullScreen"
@@ -9,9 +10,11 @@ import PlaySpeedControl from "./PlaySpeedControl"
 import PrevNextButton from "./PrevNextButton"
 import RepeatButton from "./RepeatButton"
 import SubtitleSyncControl from "./SubtitleSyncControl"
+import type { OpenTrackMenuProps } from "./TrackMenu"
+import type { MediaTrack } from "./types/MediaTrack"
 import VolumeControl from "./VolumeControl"
 
-interface VideoControlsBottomProps {
+interface VideoControlsBottomProps extends OpenTrackMenuProps {
   showControls: boolean
   volumeExpanded: boolean
   hasMultipleMedia: boolean
@@ -24,7 +27,7 @@ interface VideoControlsBottomProps {
   hasSubtitles: boolean
   showSubtitle: boolean
   toggleShowSubtitle: () => void
-  subtitleTracks: string[]
+  subtitleTracks: MediaTrack[]
   selectedSubtitleTrack: string | null
   handleSubtitleTrackChange: (track: string) => void
   subtitleOffsetMs: number
@@ -49,8 +52,10 @@ const VideoControlsBottom: React.FC<VideoControlsBottomProps> = ({
   handleSubtitleTrackChange,
   subtitleOffsetMs,
   changeSubtitleOffsetBy,
+  openTrackMenu,
+  setOpenTrackMenu,
 }) => {
-  const { isPaused, togglePlayPause, currentTime, totalTime, volume, handleVolumeChange, isPlaySpeedSupported, playSpeed, handlePlaybackSpeed } = usePlayback()
+  const { isPaused, togglePlayPause, currentTime, totalTime, volume, handleVolumeChange, isPlaySpeedSupported, playSpeed, handlePlaybackSpeed, audioTracks } = usePlayback()
   const { isFullScreen, toggleFullScreen } = useFullScreen()
   return (
     <div className="absolute right-0 bottom-11 left-0 mx-4 flex items-end justify-between">
@@ -85,8 +90,17 @@ const VideoControlsBottom: React.FC<VideoControlsBottomProps> = ({
           <span className="pr-2">{currentTime}</span>/<span className="pl-2">{totalTime}</span>
         </div>
       </div>
-      <div className="flex items-end justify-center gap-2">
+      <div
+        className={twJoin(
+          "flex items-end justify-center gap-2",
+          // Phones are too narrow for one more button otherwise.
+          audioTracks.length > 1 && "max-sm:gap-0",
+        )}
+      >
         <VolumeControl volume={volume} handleVolumeChange={handleVolumeChange} expanded={volumeExpanded} />
+        {audioTracks.length > 1 && (
+          <AudioTrackControl openTrackMenu={openTrackMenu} setOpenTrackMenu={setOpenTrackMenu} />
+        )}
         {hasSubtitles && (
           <div className="relative mr-0.5">
             <CaptionControl
@@ -95,6 +109,8 @@ const VideoControlsBottom: React.FC<VideoControlsBottomProps> = ({
               subtitleTracks={subtitleTracks}
               selectedSubtitleTrack={selectedSubtitleTrack}
               onSelectSubtitleTrack={handleSubtitleTrackChange}
+              openTrackMenu={openTrackMenu}
+              setOpenTrackMenu={setOpenTrackMenu}
             />
           </div>
         )}

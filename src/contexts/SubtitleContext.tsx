@@ -1,10 +1,11 @@
 import { createContext } from "react"
 import type { ParseResult } from "sami-parser"
+import type { MediaTrack } from "../types/MediaTrack"
 
 export const SubtitleContext = createContext<{
   subtitles: ParseResult
   loadSubtitleFile: (file: File) => void
-  subtitleTracks: string[]
+  subtitleTracks: MediaTrack[]
   selectedSubtitleTrack: string | null
   setSelectedSubtitleTrack: (track: string | null) => void
   subtitleOffsetMs: number

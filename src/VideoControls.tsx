@@ -13,6 +13,7 @@ import { useSubtitles } from "./hooks/useSubtitles"
 import MouseMoveOverlay from "./MouseMoveOverlay"
 import ProgressBar from "./ProgressBar"
 import SubtitleDelayToast from "./SubtitleDelayToast"
+import type { TrackMenuName } from "./TrackMenu"
 import VideoControlsBottom from "./VideoControlsBottom"
 import VideoControlsTop from "./VideoControlsTop"
 
@@ -55,6 +56,7 @@ const VideoControls: React.FC<VideoControlsProps> = ({
     subtitleOffsetMs, setSubtitleOffsetMs,
   } = useSubtitles()
   const [isMediaListHovered, setIsMediaListHovered] = useState(false)
+  const [openTrackMenu, setOpenTrackMenu] = useState<TrackMenuName | null>(null)
   const [isControlsRevealed, setIsControlsRevealed] = useState(false)
   const [isVolumeExpanded, setIsVolumeExpanded] = useState(false)
   const [subtitleDelayOffsetTime, setSubtitleDelayOffsetTime] = useState<number | null>(null)
@@ -81,6 +83,7 @@ const VideoControls: React.FC<VideoControlsProps> = ({
 
   const canShowMediaList = showControls && mediaFiles.length >= 2
   const isMediaListVisible = isMediaListHovered && canShowMediaList
+  const visibleTrackMenu = showControls ? openTrackMenu : null
 
   const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault()
@@ -142,7 +145,7 @@ const VideoControls: React.FC<VideoControlsProps> = ({
         setShowControls={setShowControls}
 
         videoPaused={isPaused}
-        preventAutoHide={isMediaListVisible || isControlsRevealed}
+        preventAutoHide={isMediaListVisible || visibleTrackMenu !== null || isControlsRevealed}
       >
         <div
           className="absolute top-30 right-0 bottom-21 left-0"
@@ -182,6 +185,8 @@ const VideoControls: React.FC<VideoControlsProps> = ({
           }}
           subtitleOffsetMs={subtitleOffsetMs}
           changeSubtitleOffsetBy={changeSubtitleOffsetBy}
+          openTrackMenu={visibleTrackMenu}
+          setOpenTrackMenu={setOpenTrackMenu}
         />
         <ProgressBar
           handleSeek={handleSeek}

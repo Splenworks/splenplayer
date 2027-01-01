@@ -1,5 +1,6 @@
 import { createContext } from "react"
 import type React from "react"
+import type { MediaTrack } from "../types/MediaTrack"
 import type { PlayableMedia } from "../types/PlayableMedia"
 
 export const PlaybackContext = createContext<{
@@ -17,6 +18,9 @@ export const PlaybackContext = createContext<{
   isPlaySpeedSupported: boolean
   playSpeed: number
   handlePlaybackSpeed: (speed: number) => void
+  audioTracks: MediaTrack[]
+  selectedAudioTrackId: string | null
+  selectAudioTrack: (id: string) => void
 }>({
   videoRef: { current: null },
   isPaused: true,
@@ -32,4 +36,7 @@ export const PlaybackContext = createContext<{
   isPlaySpeedSupported: true,
   playSpeed: 1,
   handlePlaybackSpeed: () => {},
+  audioTracks: [],
+  selectedAudioTrackId: null,
+  selectAudioTrack: () => {},
 })

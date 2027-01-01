@@ -2,6 +2,7 @@ import { parse as srtVttParse } from "@plussub/srt-vtt-parser"
 import { type PropsWithChildren, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { type ParseResult, parse as samiParse } from "sami-parser"
 import { SubtitleContext } from "../contexts/SubtitleContext"
+import type { LoadedSubtitles } from "../types/LoadedSubtitles"
 import type { MediaFile } from "../types/MediaFiles"
 import { extractMkvSubtitles } from "../utils/mkvSubtitles"
 
@@ -18,16 +19,20 @@ async function parseSubtitleFile(file: File): Promise<ParseResult> {
   return samiParse(content)?.result || []
 }
 
+const NO_SUBTITLES: LoadedSubtitles = { subtitles: [], tracks: [] }
+
 async function loadSubtitlesForMedia(
   media: MediaFile,
   signal: AbortSignal,
-  onProgress: (result: ParseResult) => void,
-): Promise<ParseResult> {
-  if (media.subtitleFile) return parseSubtitleFile(media.subtitleFile)
+  onProgress: (result: LoadedSubtitles) => void,
+): Promise<LoadedSubtitles> {
+  if (media.subtitleFile) {
+    return { subtitles: await parseSubtitleFile(media.subtitleFile), tracks: [] }
+  }
   if (media.source === "file" && media.file.name.toLowerCase().endsWith(".mkv")) {
     return extractMkvSubtitles(media.file, signal, onProgress)
   }
-  return []
+  return NO_SUBTITLES
 }
 
 interface SubtitleProviderProps {
@@ -43,7 +48,7 @@ export const SubtitleProvider: React.FC<PropsWithChildren<SubtitleProviderProps>
   children,
 }) => {
   const currentMedia = mediaFiles[currentIndex] || null
-  const [subtitles, setSubtitles] = useState<ParseResult>([])
+  const [{ subtitles, tracks }, setSubtitles] = useState(NO_SUBTITLES)
   const loadingRef = useRef<AbortController | null>(null)
   const [showSubtitle, setShowSubtitle] = useState(true)
   const [preferredSubtitleTrack, setPreferredSubtitleTrack] = useState<string | null>(null)
@@ -83,25 +88,24 @@ export const SubtitleProvider: React.FC<PropsWithChildren<SubtitleProviderProps>
   }, [currentMedia, subtitles])
 
   const subtitleTracks = useMemo(() => {
-    const trackSet = new Set<string>()
+    const ids = new Set<string>()
     activeSubtitles.forEach((subtitle) => {
       Object.entries(subtitle.languages).forEach(([track, text]) => {
-        if (text.trim().length > 0) trackSet.add(track)
+        if (text.trim().length > 0) ids.add(track)
       })
     })
-    return Array.from(trackSet)
-  }, [activeSubtitles])
+    if (tracks.length > 0) return tracks.filter(({ id }) => ids.has(id))
+    // Subtitle files only have a language code for each track, if anything.
+    return Array.from(ids, (id) => ({ id, language: id, title: null }))
+  }, [activeSubtitles, tracks])
 
   const selectedSubtitleTrack = useMemo(() => {
     if (subtitleTracks.length === 0) return null
-    if (preferredSubtitleTrack && subtitleTracks.includes(preferredSubtitleTrack)) {
+    const ids = subtitleTracks.map(({ id }) => id)
+    if (preferredSubtitleTrack && ids.includes(preferredSubtitleTrack)) {
       return preferredSubtitleTrack
     }
-    return (
-      subtitleTracks.find((track) => track === "und") ||
-      subtitleTracks.find((track) => track.startsWith("en")) ||
-      subtitleTracks[0]
-    )
+    return ids.find((id) => id === "und") || ids.find((id) => id.startsWith("en")) || ids[0]
   }, [preferredSubtitleTrack, subtitleTracks])
 
   useEffect(() => {
@@ -110,7 +114,7 @@ export const SubtitleProvider: React.FC<PropsWithChildren<SubtitleProviderProps>
     }
     const controller = new AbortController()
     loadingRef.current = controller
-    const showSubtitles = (result: ParseResult) => {
+    const showSubtitles = (result: LoadedSubtitles) => {
       if (!controller.signal.aborted) setSubtitles(result)
     }
     loadSubtitlesForMedia(currentMedia, controller.signal, showSubtitles)
@@ -118,13 +122,13 @@ export const SubtitleProvider: React.FC<PropsWithChildren<SubtitleProviderProps>
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
           console.error("Failed to load subtitles:", error)
-          setSubtitles([])
+          setSubtitles(NO_SUBTITLES)
         }
       })
     return () => {
       controller.abort()
       // Reading the next file can take a while, and these don't belong to it.
-      setSubtitles([])
+      setSubtitles(NO_SUBTITLES)
     }
   }, [currentMedia])
 
@@ -132,10 +136,10 @@ export const SubtitleProvider: React.FC<PropsWithChildren<SubtitleProviderProps>
     // The built-in subtitles could still be loading, and would replace these.
     loadingRef.current?.abort()
     try {
-      setSubtitles(await parseSubtitleFile(file))
+      setSubtitles({ subtitles: await parseSubtitleFile(file), tracks: [] })
     } catch (error) {
       console.error("Failed to parse subtitle file:", error)
-      setSubtitles([])
+      setSubtitles(NO_SUBTITLES)
     }
   }, [])
 

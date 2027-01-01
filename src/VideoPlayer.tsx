@@ -11,13 +11,14 @@ import {
 } from "react"
 import { twJoin } from "tailwind-merge"
 import type { MediaFile } from "./types/MediaFiles"
+import type { AudioTrackSelection, MediaTrack } from "./types/MediaTrack"
 import type { PlayableMedia } from "./types/PlayableMedia"
 import {
   getMediaSourceKey,
   isFlvLocalMediaFile,
   isWmaLocalMediaFile,
 } from "./utils/getMediaFiles"
-import type { MediabunnyPlayer } from "./utils/mediabunnyPlayer"
+import type { MediabunnyPlayer, MediabunnyPlayerCallbacks } from "./utils/mediabunnyPlayer"
 import {
   getCachedTranscodedUrl,
   IncompatibleFlvCodecError,
@@ -34,6 +35,7 @@ interface VideoPlayerProps {
   onEnded?: (media: PlayableMedia) => void
   onTranscodeStatusChange?: (status: TranscodeStatus) => void
   onPlaySpeedSupportChange?: (isSupported: boolean) => void
+  onAudioTracksChange?: (selection: AudioTrackSelection | null) => void
 }
 
 const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
@@ -46,6 +48,7 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
       onEnded,
       onTranscodeStatusChange,
       onPlaySpeedSupportChange,
+      onAudioTracksChange,
     },
     mediaRef,
   ) => {
@@ -63,6 +66,8 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
     const [mediabunnyPlayer, setMediabunnyPlayer] = useState<MediabunnyPlayer | null>(null)
     // Hands the current local file over to MediabunnyPlayer. Resolves to false if that can't help.
     const handleNativeFailureRef = useRef<(() => Promise<boolean>) | null>(null)
+    // Kept for the next files, so that a whole series plays in the same language.
+    const pickedAudioTrackRef = useRef<MediaTrack | null>(null)
     const listenersRef = useRef({ onTimeUpdate, onLoadedMetadata, onEnded })
 
     useEffect(() => {
@@ -157,12 +162,39 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
         onTranscodeStatusChange?.({ status: "error" })
       }
 
-      const playWithMediabunny = async (nativeFailed: boolean) => {
+      let audioTracks: MediaTrack[] = []
+      // The one that is playing, and the one that should be.
+      let audioTrackId: string | null = null
+      let wantedAudioTrackId: string | null = null
+      // Files get loaded, and audio tracks switched, one after the other.
+      let queue = Promise.resolve()
+
+      const showAudioTracks = () => {
+        onAudioTracksChange?.(
+          audioTracks.length > 1
+            ? { tracks: audioTracks, selectedId: wantedAudioTrackId, select: selectAudioTrack }
+            : null,
+        )
+      }
+
+      const getVolume = () => Number(localStorage.getItem("volume") || "0.5")
+
+      const getCallbacks = (
+        onLoadedMetadata: MediabunnyPlayerCallbacks["onLoadedMetadata"],
+      ): MediabunnyPlayerCallbacks => ({
+        onTimeUpdate: (target) => listenersRef.current.onTimeUpdate?.(target),
+        onLoadedMetadata,
+        onEnded: (target) => listenersRef.current.onEnded?.(target),
+        onError: handlePlayerError,
+      })
+
+      const playWithMediabunny = async (skipNative: boolean) => {
         try {
           const { MediabunnyPlayer, prepareMedia } = await import("./utils/mediabunnyPlayer")
           if (cancelled) return true
-          const prepared = await prepareMedia(media.file, {
-            nativeFailed,
+          const { prepared, ...audio } = await prepareMedia(media.file, {
+            skipNative,
+            pickedAudioTrack: pickedAudioTrackRef.current,
             onDecoderNeeded: () => {
               if (cancelled) return
               onTranscodeStatusChange?.({
@@ -173,17 +205,21 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
               })
             },
           })
+          if (!cancelled) {
+            audioTracks = audio.audioTracks
+            audioTrackId = wantedAudioTrackId = audio.audioTrackId
+            showAudioTracks()
+          }
           if (cancelled || !prepared || !canvasRef.current) {
             prepared?.inputs.forEach((input) => input.dispose())
             return cancelled
           }
-          const volume = Number(localStorage.getItem("volume") || "0.5")
-          player = new MediabunnyPlayer(prepared, canvasRef.current, volume, {
-            onTimeUpdate: (target) => listenersRef.current.onTimeUpdate?.(target),
-            onLoadedMetadata: (target) => listenersRef.current.onLoadedMetadata?.(target),
-            onEnded: (target) => listenersRef.current.onEnded?.(target),
-            onError: handlePlayerError,
-          })
+          player = new MediabunnyPlayer(
+            prepared,
+            canvasRef.current,
+            getVolume(),
+            getCallbacks((target) => listenersRef.current.onLoadedMetadata?.(target)),
+          )
           setLocalVideoSrc(null)
           setMediabunnyPlayer(player)
           await player.load()
@@ -201,16 +237,89 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
         }
       }
 
+      /** Goes on without the <video> element from where it is. */
+      const takeOverFromNative = async (pickedAudioTrack: MediaTrack) => {
+        const video = internalVideoRef.current
+        const canvas = canvasRef.current
+        if (!video || !canvas) return false
+        // There's nothing to go on from yet.
+        if (video.readyState === HTMLMediaElement.HAVE_NOTHING) return playWithMediabunny(true)
+
+        const { MediabunnyPlayer, prepareMedia } = await import("./utils/mediabunnyPlayer")
+        const { prepared } = await prepareMedia(media.file, { skipNative: true, pickedAudioTrack })
+        if (!prepared) return false
+
+        let wasPaused = true
+        const nextPlayer = new MediabunnyPlayer(
+          prepared,
+          canvas,
+          getVolume(),
+          getCallbacks((target) => {
+            wasPaused = video.paused
+            video.pause()
+            target.currentTime = video.currentTime
+          }),
+        )
+        try {
+          if (!cancelled) await nextPlayer.load()
+          // Only show the other player once it has a picture.
+          await nextPlayer.seeked
+        } catch (error) {
+          nextPlayer.destroy()
+          if (!cancelled && !wasPaused) void video.play()
+          throw error
+        }
+        if (cancelled) {
+          nextPlayer.destroy()
+          return true
+        }
+        player = nextPlayer
+        handleNativeFailureRef.current = null
+        setLocalVideoSrc(null)
+        setMediabunnyPlayer(nextPlayer)
+        if (!wasPaused) await nextPlayer.play()
+        return true
+      }
+
+      const selectAudioTrack = (id: string) => {
+        const track = audioTracks.find((audioTrack) => audioTrack.id === id)
+        // Which track <video> plays is only a guess, so it may have to be picked anyway.
+        if (!track || (player && id === wantedAudioTrackId)) return
+        pickedAudioTrackRef.current = track
+        wantedAudioTrackId = id
+        showAudioTracks()
+        queue = queue.then(async () => {
+          // Another one was picked in the meantime.
+          if (cancelled || id !== wantedAudioTrackId) return
+          try {
+            if (player) {
+              await player.selectAudioTrack(id)
+            } else if (!(await takeOverFromNative(track))) {
+              throw new Error(`Can't play audio track ${id}.`)
+            }
+            audioTrackId = id
+          } catch (error) {
+            if (cancelled) return
+            console.error("Failed to switch to another audio track:", error)
+            if (id !== wantedAudioTrackId) return
+            wantedAudioTrackId = audioTrackId
+            showAudioTracks()
+          }
+        })
+      }
+
       handleNativeFailureRef.current = () => {
         // Only try once per file.
         handleNativeFailureRef.current = null
-        return playWithMediabunny(true)
+        const isPlaying = queue.then(() => player !== null || playWithMediabunny(true))
+        queue = isPlaying.then(() => {})
+        return isPlaying
       }
 
       if (media.type === "video") {
         // <video> doesn't tell when it skips a track it can't decode, for example
         // AC-3 audio, so the file has to be checked beforehand.
-        void playWithMediabunny(false).then((isPlaying) => {
+        queue = playWithMediabunny(false).then((isPlaying) => {
           if (!isPlaying && !cancelled) playNatively()
         })
       } else {
@@ -220,6 +329,7 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
       return () => {
         cancelled = true
         handleNativeFailureRef.current = null
+        onAudioTracksChange?.(null)
         if (objectUrl) URL.revokeObjectURL(objectUrl)
         if (player) {
           player.destroy()
@@ -227,7 +337,7 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
         }
         onTranscodeStatusChange?.({ status: "idle" })
       }
-    }, [media, onTranscodeStatusChange])
+    }, [media, onTranscodeStatusChange, onAudioTracksChange])
 
     const videoSrc =
       media?.source === "url"
@@ -340,7 +450,10 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
             "max-h-full min-h-full min-w-full max-w-full",
             mediabunnyPlayer && "hidden",
           )}
-          onTimeUpdate={(event) => onTimeUpdate?.(event.currentTarget)}
+          onTimeUpdate={(event) => {
+            // Clearing it after another player took over counts as an update too.
+            if (!mediabunnyPlayer) onTimeUpdate?.(event.currentTarget)
+          }}
           onLoadedMetadata={handleNativeLoadedMetadata}
           onEnded={(event) => onEnded?.(event.currentTarget)}
           onError={handleNativeError}

@@ -34,7 +34,11 @@
     "subtitleDelay": "字幕延迟：{{offsetTime}}",
     "subtitleOffsetWithUnit": "{{offsetValue}}秒",
     "audio": "音频",
-    "video": "视频"
+    "video": "视频",
+    "audioTracks": "音轨",
+    "trackNumber": "轨道 {{number}}",
+    "mono": "单声道",
+    "stereo": "立体声"
   },
   "transcoding": {
     "loading": "正在加载媒体引擎…",

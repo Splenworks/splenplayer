@@ -34,7 +34,11 @@
     "subtitleDelay": "Subtitle delay: {{offsetTime}}",
     "subtitleOffsetWithUnit": "{{offsetValue}}s",
     "audio": "Audio",
-    "video": "Video"
+    "video": "Video",
+    "audioTracks": "Audio tracks",
+    "trackNumber": "Track {{number}}",
+    "mono": "Mono",
+    "stereo": "Stereo"
   },
   "transcoding": {
     "loading": "Loading media engine…",

@@ -7,6 +7,7 @@ import TranscodingOverlay from "./TranscodingOverlay"
 import { PlaybackProvider } from "./providers/PlaybackProvider"
 import { SubtitleProvider } from "./providers/SubtitleProvider"
 import type { MediaFile } from "./types/MediaFiles"
+import type { AudioTrackSelection } from "./types/MediaTrack"
 import type { PlayableMedia } from "./types/PlayableMedia"
 import { getMediaSourceKey } from "./utils/getMediaFiles"
 import { hashCode } from "./utils/hashCode"
@@ -36,6 +37,7 @@ const Player: React.FC<PlayerProps> = ({ mediaFiles, currentIndex, setCurrentInd
   const [showControls, setShowControls] = useState(false)
   const [isPaused, setIsPaused] = useState(true)
   const [isPlaySpeedSupported, setIsPlaySpeedSupported] = useState(true)
+  const [audioTrackSelection, setAudioTrackSelection] = useState<AudioTrackSelection | null>(null)
   const [isRepeatEnabled, setIsRepeatEnabled] = useState(false)
   const [transcodeStatus, setTranscodeStatus] = useState<TranscodeStatus>({ status: "idle" })
   const { t } = useTranslation()
@@ -186,6 +188,7 @@ const Player: React.FC<PlayerProps> = ({ mediaFiles, currentIndex, setCurrentInd
       setIsPaused={setIsPaused}
       isAudio={isAudio}
       isPlaySpeedSupported={isPlaySpeedSupported}
+      audioTrackSelection={audioTrackSelection}
       currentTime={currentTime}
       totalTime={totalTime}
       seekValue={seekValue}
@@ -203,6 +206,7 @@ const Player: React.FC<PlayerProps> = ({ mediaFiles, currentIndex, setCurrentInd
             onEnded={handleEnded}
             onTranscodeStatusChange={handleTranscodeStatusChange}
             onPlaySpeedSupportChange={setIsPlaySpeedSupported}
+            onAudioTracksChange={setAudioTrackSelection}
           />
           <AudioOverlay
             analyzerContainerRef={analyzerContainer}

@@ -1,6 +1,7 @@
 import { type PropsWithChildren, useCallback, useEffect, useState } from "react"
 import type React from "react"
 import { PlaybackContext } from "../contexts/PlaybackContext"
+import type { AudioTrackSelection } from "../types/MediaTrack"
 import type { PlayableMedia } from "../types/PlayableMedia"
 
 interface PlaybackProviderProps {
@@ -9,6 +10,7 @@ interface PlaybackProviderProps {
   setIsPaused: React.Dispatch<React.SetStateAction<boolean>>
   isAudio: boolean
   isPlaySpeedSupported: boolean
+  audioTrackSelection: AudioTrackSelection | null
   currentTime: string
   totalTime: string
   seekValue: string
@@ -21,6 +23,7 @@ export const PlaybackProvider: React.FC<PropsWithChildren<PlaybackProviderProps>
   setIsPaused,
   isAudio,
   isPlaySpeedSupported,
+  audioTrackSelection,
   currentTime,
   totalTime,
   seekValue,
@@ -101,6 +104,9 @@ export const PlaybackProvider: React.FC<PropsWithChildren<PlaybackProviderProps>
         isPlaySpeedSupported,
         playSpeed,
         handlePlaybackSpeed,
+        audioTracks: audioTrackSelection?.tracks ?? [],
+        selectedAudioTrackId: audioTrackSelection?.selectedId ?? null,
+        selectAudioTrack: (id) => audioTrackSelection?.select(id),
       }}
     >
       {children}

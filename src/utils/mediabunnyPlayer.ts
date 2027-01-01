@@ -27,6 +27,7 @@ import {
   type WrappedAudioBuffer,
   type WrappedCanvas,
 } from "mediabunny"
+import type { MediaTrack } from "../types/MediaTrack"
 import type { PlayableMedia } from "../types/PlayableMedia"
 import { downmixToStereo } from "./downmix"
 import { addMissingMkvIndex } from "./mkvIndex"
@@ -46,6 +47,8 @@ export interface PreparedMedia {
   inputs: Input[]
   videoTrack: InputVideoTrack | null
   audioTrack: InputAudioTrack | null
+  /** Every one in the file, even if it can't be played. */
+  audioTracks: InputAudioTrack[]
   /** False for files that may have been cut off, whatever duration they claim to have. */
   isDurationReliable: boolean
 }
@@ -129,49 +132,142 @@ const openInputs = (file: Blob) => {
   return [videoInput, audioInput]
 }
 
-/**
- * Opens a file for playback without the <video> element. Resolves to null when
- * the file should be left to <video>: either that can play all of it, or we
- * wouldn't do any better. Pass `nativeFailed` once <video> has given up.
- */
+// Codecs that loadDecoder() can take care of, so there's no need to load it just to find out.
+const LOADABLE_CODECS = new Set(["prores", "hevc", "ac3", "eac3", "dts", "truehd"])
+
+const isPlayable = async (track: InputVideoTrack | InputAudioTrack) => {
+  const codec = await track.getCodec()
+  return codec !== null && (LOADABLE_CODECS.has(codec) || (await track.canDecode()))
+}
+
+const describeAudioTrack = async (track: InputAudioTrack): Promise<MediaTrack> => {
+  const language = await track.getLanguageCode()
+  return {
+    id: String(track.id),
+    language: language === "und" ? null : language,
+    title: (await track.getName())?.trim() || null,
+    channelCount: await track.getNumberOfChannels(),
+  }
+}
+
+/** Finds the track that is most like the one that was picked, maybe in another file. */
+const findSimilarTrack = (tracks: MediaTrack[], picked: MediaTrack) => {
+  const sameLanguage = tracks.filter(({ language }) => language === picked.language)
+  const sameTitle = sameLanguage.filter(({ title }) => title === picked.title)
+  return (
+    sameTitle.find(({ id }) => id === picked.id) ??
+    // Without a language, only a title can tell that it's the same kind of track.
+    (picked.language || picked.title ? sameTitle[0] : undefined) ??
+    (picked.language ? sameLanguage[0] : undefined)
+  )
+}
+
+/** Finds out which audio track <video> plays, which it doesn't tell in most browsers. */
+const findNativeAudioTrack = async (tracks: InputAudioTrack[], isMkv: boolean) => {
+  const nativeTracks: InputAudioTrack[] = []
+  for (const track of tracks) {
+    const isKnown = (await track.getCodec()) !== null
+    if (isKnown && (await canPlayNatively(track))) nativeTracks.push(track)
+  }
+  // Chromium ignores which track is the default one in MKV files.
+  if (isMkv) return nativeTracks[0]
+  for (const track of nativeTracks) {
+    if ((await track.getDisposition()).default) return track
+  }
+  return nativeTracks[0]
+}
+
+export interface PrepareMediaOptions {
+  /** Set this once <video> has given up, or can't play the audio track that was picked. */
+  skipNative: boolean
+  /** The audio track that the user picked last, in this file or another one. */
+  pickedAudioTrack: MediaTrack | null
+  onDecoderNeeded?: () => void
+}
+
+export interface PrepareMediaResult {
+  /**
+   * Null when the file should be left to <video>: either that can play all of it,
+   * or we wouldn't do any better.
+   */
+  prepared: PreparedMedia | null
+  /** The audio tracks that MediabunnyPlayer can play. */
+  audioTracks: MediaTrack[]
+  audioTrackId: string | null
+}
+
+/** Opens a file for playback without the <video> element. */
 export const prepareMedia = async (
   file: File,
-  { nativeFailed, onDecoderNeeded }: { nativeFailed: boolean; onDecoderNeeded?: () => void },
-): Promise<PreparedMedia | null> => {
+  { skipNative, pickedAudioTrack, onDecoderNeeded }: PrepareMediaOptions,
+): Promise<PrepareMediaResult> => {
+  const unplayable: PrepareMediaResult = { prepared: null, audioTracks: [], audioTrackId: null }
   let inputs = openInputs(file)
   let prepared: PreparedMedia | null = null
   try {
     const [videoInput, audioInput] = inputs
-    if (!(await videoInput.canRead())) return null
+    if (!(await videoInput.canRead())) return unplayable
+    const isMkv = (await videoInput.getFormat()) instanceof MatroskaInputFormat
     let videoTrack = await videoInput.getPrimaryVideoTrack()
-    let audioTrack = await audioInput.getPrimaryAudioTrack()
+    let allAudioTracks = await audioInput.getAudioTracks()
+    const primaryAudioTrack = await audioInput.getPrimaryAudioTrack()
 
-    const isVideoNative = !nativeFailed && (!videoTrack || (await canPlayNatively(videoTrack)))
-    const isAudioNative = !nativeFailed && (!audioTrack || (await canPlayNatively(audioTrack)))
-    if (isVideoNative && isAudioNative) return null
+    const playableAudioTracks: InputAudioTrack[] = []
+    for (const track of allAudioTracks) {
+      if (await isPlayable(track)) playableAudioTracks.push(track)
+    }
+    const audioTracks = await Promise.all(playableAudioTracks.map(describeAudioTrack))
+    const pickedId = pickedAudioTrack && findSimilarTrack(audioTracks, pickedAudioTrack)?.id
+    const pickedTrack = playableAudioTracks.find((track) => String(track.id) === pickedId)
+    const wantedAudioTrack = pickedTrack ?? primaryAudioTrack
+
+    let native: PrepareMediaResult | null = null
+    if (!skipNative && (!videoTrack || (await canPlayNatively(videoTrack)))) {
+      const nativeAudioTrack = await findNativeAudioTrack(allAudioTracks, isMkv)
+      const isAudioNative = pickedTrack
+        ? pickedTrack === nativeAudioTrack
+        : !primaryAudioTrack || (await canPlayNatively(primaryAudioTrack))
+      // Switching to another audio track means to take over from <video>.
+      const canSwitch = !videoTrack || (await isPlayable(videoTrack))
+      native = {
+        prepared: null,
+        audioTracks: canSwitch ? audioTracks : [],
+        audioTrackId: nativeAudioTrack ? String(nativeAudioTrack.id) : null,
+      }
+      if (isAudioNative) return native
+    }
 
     onDecoderNeeded?.()
     // A picture without sound is better than sound without a picture.
-    if (videoTrack && !(await canDecode(videoTrack))) return null
-    const isAudioDecodable = audioTrack !== null && (await canDecode(audioTrack))
-    if (!isAudioDecodable && (isVideoNative || !videoTrack)) return null
+    if (videoTrack && !(await canDecode(videoTrack))) {
+      return native ? { ...native, audioTracks: [] } : unplayable
+    }
+    let audioTrack: InputAudioTrack | null = null
+    for (const track of [wantedAudioTrack, ...playableAudioTracks]) {
+      if (!track || !(await canDecode(track))) continue
+      audioTrack = track
+      break
+    }
+    if (!audioTrack && (native || !videoTrack)) return native ?? unplayable
 
-    const isMkv = (await videoInput.getFormat()) instanceof MatroskaInputFormat
     const indexedFile = isMkv ? await addMissingMkvIndex(file).catch(() => null) : null
     if (indexedFile) {
       inputs.forEach((input) => input.dispose())
       inputs = openInputs(indexedFile)
       videoTrack = await inputs[0].getPrimaryVideoTrack()
-      audioTrack = await inputs[1].getPrimaryAudioTrack()
+      allAudioTracks = await inputs[1].getAudioTracks()
+      const audioTrackId = audioTrack?.id
+      audioTrack = allAudioTracks.find(({ id }) => id === audioTrackId) ?? null
     }
 
     prepared = {
       inputs,
       videoTrack,
-      audioTrack: isAudioDecodable ? audioTrack : null,
+      audioTrack,
+      audioTracks: allAudioTracks,
       isDurationReliable: !indexedFile,
     }
-    return prepared
+    return { prepared, audioTracks, audioTrackId: audioTrack && String(audioTrack.id) }
   } finally {
     if (!prepared) inputs.forEach((input) => input.dispose())
   }
@@ -186,6 +282,7 @@ export class MediabunnyPlayer implements PlayableMedia {
   private readonly inputs: Input[]
   private readonly videoTrack: InputVideoTrack | null
   private readonly audioTrack: InputAudioTrack | null
+  private readonly audioTracks: InputAudioTrack[]
   private readonly isDurationReliable: boolean
   private readonly canvas: HTMLCanvasElement
   private readonly callbacks: MediabunnyPlayerCallbacks
@@ -206,6 +303,7 @@ export class MediabunnyPlayer implements PlayableMedia {
   private isClockRunning = false
   private isSeeking = false
   private isSeekPending = false
+  private runningSeeks = Promise.resolve()
   private timeAtClockStart = 0
   private contextTimeAtClockStart = 0
 
@@ -225,7 +323,7 @@ export class MediabunnyPlayer implements PlayableMedia {
   private intervalId = 0
 
   constructor(
-    { inputs, videoTrack, audioTrack, isDurationReliable }: PreparedMedia,
+    { inputs, videoTrack, audioTrack, audioTracks, isDurationReliable }: PreparedMedia,
     canvas: HTMLCanvasElement,
     volume: number,
     callbacks: MediabunnyPlayerCallbacks,
@@ -233,6 +331,7 @@ export class MediabunnyPlayer implements PlayableMedia {
     this.inputs = inputs
     this.videoTrack = videoTrack
     this.audioTrack = audioTrack
+    this.audioTracks = audioTracks
     this.isDurationReliable = isDurationReliable
     this.canvas = canvas
     this.currentVolume = volume
@@ -261,10 +360,7 @@ export class MediabunnyPlayer implements PlayableMedia {
     this.duration = Math.max(endTimestamp - startTimestamp, 0)
 
     // The context's clock also drives files without any sound.
-    this.audioContext = new AudioContext({ sampleRate })
-    this.gainNode = this.audioContext.createGain()
-    this.gainNode.gain.value = this.currentVolume
-    this.gainNode.connect(this.audioContext.destination)
+    this.createAudioContext(sampleRate)
 
     if (videoTrack) {
       this.videoWidth = this.canvas.width = width
@@ -288,6 +384,33 @@ export class MediabunnyPlayer implements PlayableMedia {
     // The listener may resume from a saved position, which draws a frame already.
     this.callbacks.onLoadedMetadata(this)
     if (!this.isSeeking) this.seek(0)
+  }
+
+  private createAudioContext(sampleRate?: number) {
+    void this.audioContext?.close()
+    this.audioContext = new AudioContext({ sampleRate })
+    this.gainNode = this.audioContext.createGain()
+    this.gainNode.gain.value = this.currentVolume
+    this.gainNode.connect(this.audioContext.destination)
+  }
+
+  /** Goes on with another audio track from the current position. */
+  async selectAudioTrack(id: string) {
+    const track = this.audioTracks.find((audioTrack) => String(audioTrack.id) === id)
+    if (!track || !(await canDecode(track))) throw new Error(`Can't play audio track ${id}.`)
+    const sampleRate = await track.getSampleRate()
+    if (this.isDestroyed) return
+
+    this.stopClock()
+    this.audioSink = new AudioBufferSink(track)
+    // Resampling each buffer by itself would cause clicks between them.
+    if (this.audioContext?.sampleRate !== sampleRate) this.createAudioContext(sampleRate)
+    if (this.isPlayRequested) await this.play()
+  }
+
+  /** Resolves once the picture of the latest position is there. */
+  get seeked() {
+    return this.runningSeeks
   }
 
   destroy() {
@@ -360,7 +483,7 @@ export class MediabunnyPlayer implements PlayableMedia {
     this.timeAtClockStart = Math.max(0, Math.min(time, this.duration))
     this.emitTimeUpdate()
     this.isSeekPending = true
-    if (!this.isSeeking) void this.runSeeks()
+    if (!this.isSeeking) this.runningSeeks = this.runSeeks()
   }
 
   // Dragging the progress bar seeks faster than frames can be decoded, so only

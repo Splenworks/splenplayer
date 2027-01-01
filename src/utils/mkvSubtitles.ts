@@ -1,4 +1,6 @@
 import { ParseResult } from "sami-parser"
+import type { LoadedSubtitles } from "../types/LoadedSubtitles"
+import type { MediaTrack } from "../types/MediaTrack"
 import {
   BLOCK_GROUP_ID,
   BLOCK_ID,
@@ -38,6 +40,7 @@ const FALLBACK_CUE_DURATION_MS = 3_000
 const TRACK_TYPE_ID = 0x83
 const CODEC_ID = 0x86
 const LANGUAGE_ID = 0x22b59c
+const LANGUAGE_TAG_ID = 0x22b59d
 const TRACK_NAME_ID = 0x536e
 const TRACK_DEFAULT_ID = 0x88
 
@@ -79,6 +82,9 @@ type SubtitleTrack = {
   trackNumber: number
   codecId: string
   language: string
+  /** More exact than `language` in newer files, such as "pt-BR". */
+  languageTag: string
+  title: string
   isDefault: boolean
   isCompressed: boolean
 }
@@ -206,7 +212,9 @@ const parseTrackEntry = (bytes: Uint8Array, start: number, end: number): Subtitl
   let trackNumber = 0
   let trackType = 0
   let codecId = ""
-  let language = "und"
+  let language = ""
+  let languageTag = ""
+  let title = ""
   let isDefault = true
   let compression: ReturnType<typeof getCompression> = "none"
 
@@ -226,10 +234,11 @@ const parseTrackEntry = (bytes: Uint8Array, start: number, end: number): Subtitl
     } else if (element.id === TRACK_DEFAULT_ID) {
       isDefault = readUnsignedInt(bytes, element.dataOffset, element.end) !== 0
     } else if (element.id === LANGUAGE_ID) {
-      language = readUtf8String(bytes, element.dataOffset, element.end).toLowerCase() || "und"
+      language = readUtf8String(bytes, element.dataOffset, element.end).toLowerCase()
+    } else if (element.id === LANGUAGE_TAG_ID) {
+      languageTag = readUtf8String(bytes, element.dataOffset, element.end)
     } else if (element.id === TRACK_NAME_ID) {
-      // Kept for compatibility with future track-selection UI.
-      readUtf8String(bytes, element.dataOffset, element.end)
+      title = readUtf8String(bytes, element.dataOffset, element.end).trim()
     } else if (element.id === CONTENT_ENCODINGS_ID) {
       compression = getCompression(bytes, element.dataOffset, element.end)
     }
@@ -252,7 +261,10 @@ const parseTrackEntry = (bytes: Uint8Array, start: number, end: number): Subtitl
   return {
     trackNumber,
     codecId,
-    language,
+    language: language || "und",
+    // MKV files may leave out the language when it's English.
+    languageTag: languageTag || language || "eng",
+    title,
     isDefault,
     isCompressed: compression === "zlib",
   }
@@ -593,13 +605,14 @@ const getEndTime = (
   return nextStartMs
 }
 
-const createParseResult = (
+const createResult = (
   tracks: SubtitleTrack[],
   timecodeScale: number,
   eventsByTrack: Map<number, SubtitleEvent[]>,
-): ParseResult => {
+): LoadedSubtitles => {
   const timeScaleToMs = timecodeScale / 1_000_000
   const parseResult: ParseResult = []
+  const usedTracks: MediaTrack[] = []
   const usedTrackKeys = new Set<string>()
 
   for (const track of tracks) {
@@ -613,6 +626,11 @@ const createParseResult = (
       ? `${normalizedLanguage}-${track.trackNumber}`
       : normalizedLanguage
     usedTrackKeys.add(trackKey)
+    usedTracks.push({
+      id: trackKey,
+      language: track.languageTag,
+      title: track.title || null,
+    })
 
     const orderedEvents = [...trackEvents].sort((a, b) => a.startUnit - b.startUnit)
     const groupedSubtitles = new Map<
@@ -662,7 +680,10 @@ const createParseResult = (
     )
   }
 
-  return parseResult.sort((a, b) => a.startTime - b.startTime)
+  return {
+    subtitles: parseResult.sort((a, b) => a.startTime - b.startTime),
+    tracks: usedTracks,
+  }
 }
 
 /**
@@ -672,13 +693,13 @@ const createParseResult = (
 export const extractMkvSubtitles = async (
   file: File,
   signal: AbortSignal,
-  onProgress: (result: ParseResult) => void,
-): Promise<ParseResult> => {
+  onProgress: (result: LoadedSubtitles) => void,
+): Promise<LoadedSubtitles> => {
   const read = createReader(file, signal)
   const segment = await readSegment(read, file.size)
-  if (!segment) return []
+  if (!segment) return { subtitles: [], tracks: [] }
   const { timecodeScale, tracks } = await readSubtitleTracks(read, segment)
-  if (tracks.length === 0) return []
+  if (tracks.length === 0) return { subtitles: [], tracks: [] }
 
   const tracksByNumber = new Map(tracks.map((track) => [track.trackNumber, track]))
   const trackNumbers = new Set(tracksByNumber.keys())
@@ -712,11 +733,11 @@ export const extractMkvSubtitles = async (
     for await (const block of blocks) {
       await addBlock(block)
       if (performance.now() - lastProgressAt >= SCAN_PROGRESS_INTERVAL_MS) {
-        onProgress(createParseResult(tracks, timecodeScale, eventsByTrack))
+        onProgress(createResult(tracks, timecodeScale, eventsByTrack))
         lastProgressAt = performance.now()
       }
     }
   }
   signal.throwIfAborted()
-  return createParseResult(tracks, timecodeScale, eventsByTrack)
+  return createResult(tracks, timecodeScale, eventsByTrack)
 }
