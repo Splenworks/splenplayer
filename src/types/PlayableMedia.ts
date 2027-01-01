@@ -11,6 +11,7 @@ export interface PlayableMedia {
   readonly videoHeight: number
   // Missing when the player only supports normal speed.
   playbackRate?: number
+  defaultPlaybackRate?: number
   play: () => Promise<void>
   pause: () => void
 }

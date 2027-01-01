@@ -6,6 +6,8 @@ import type { PlayableMedia } from "../types/PlayableMedia"
 
 interface PlaybackProviderProps {
   videoRef: React.RefObject<PlayableMedia | null>
+  /** Changes when videoRef gets another element, which needs the settings again. */
+  mediaElementKey: string
   isPaused: boolean
   setIsPaused: React.Dispatch<React.SetStateAction<boolean>>
   isAudio: boolean
@@ -19,6 +21,7 @@ interface PlaybackProviderProps {
 
 export const PlaybackProvider: React.FC<PropsWithChildren<PlaybackProviderProps>> = ({
   videoRef,
+  mediaElementKey,
   isPaused,
   setIsPaused,
   isAudio,
@@ -39,7 +42,16 @@ export const PlaybackProvider: React.FC<PropsWithChildren<PlaybackProviderProps>
       video.volume = Number(volume)
     }
     // isPlaySpeedSupported changes when another player takes over, which needs the volume too.
-  }, [volume, videoRef, isPlaySpeedSupported])
+  }, [volume, videoRef, mediaElementKey, isPlaySpeedSupported])
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (video?.playbackRate !== undefined) {
+      video.playbackRate = playSpeed
+      // Without this, the next file would start at normal speed.
+      video.defaultPlaybackRate = playSpeed
+    }
+  }, [playSpeed, videoRef, mediaElementKey, isPlaySpeedSupported])
 
   const togglePlayPause = useCallback(() => {
     const video = videoRef.current
@@ -80,7 +92,6 @@ export const PlaybackProvider: React.FC<PropsWithChildren<PlaybackProviderProps>
     (speed: number) => {
       const video = videoRef.current
       if (video?.playbackRate !== undefined) {
-        video.playbackRate = speed
         setPlaySpeed(speed)
       }
     },

@@ -184,6 +184,7 @@ const Player: React.FC<PlayerProps> = ({ mediaFiles, currentIndex, setCurrentInd
   return (
     <PlaybackProvider
       videoRef={videoRef}
+      mediaElementKey={mediaElementModeKey}
       isPaused={isPaused}
       setIsPaused={setIsPaused}
       isAudio={isAudio}
