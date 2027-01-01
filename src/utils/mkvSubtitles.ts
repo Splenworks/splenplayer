@@ -1,23 +1,45 @@
 import { ParseResult } from "sami-parser"
+import {
+  BLOCK_GROUP_ID,
+  BLOCK_ID,
+  CLUSTER_ID,
+  CLUSTER_TIMECODE_ID,
+  CUES_ID,
+  CUE_CLUSTER_POSITION_ID,
+  CUE_POINT_ID,
+  CUE_TIME_ID,
+  CUE_TRACK_ID,
+  CUE_TRACK_POSITIONS_ID,
+  DEFAULT_TIMECODE_SCALE_NS,
+  INFO_ID,
+  MAX_HEADER_SIZE,
+  SIMPLE_BLOCK_ID,
+  TIMECODE_SCALE_ID,
+  TRACKS_ID,
+  TRACK_ENTRY_ID,
+  TRACK_NUMBER_ID,
+  createReader,
+  readChildren,
+  readElementHeader,
+  readSegment,
+  readUnsignedInt,
+  readVint,
+  type ElementHeader,
+  type ReadBytes,
+  type Segment,
+} from "./mkvFile"
 
 // MKV files can be many gigabytes, so this only reads the parts that matter. Most
 // files have an index (the "Cues") that leads straight to each subtitle line. For
 // those without one, the file is scanned in the background, skipping video and audio.
 
-const DEFAULT_TIMECODE_SCALE_NS = 1_000_000
 const FALLBACK_CUE_DURATION_MS = 3_000
 
-const SEGMENT_ID = 0x18538067
-const INFO_ID = 0x1549a966
-const TRACKS_ID = 0x1654ae6b
-const TRACK_ENTRY_ID = 0xae
-const TRACK_NUMBER_ID = 0xd7
 const TRACK_TYPE_ID = 0x83
 const CODEC_ID = 0x86
 const LANGUAGE_ID = 0x22b59c
 const TRACK_NAME_ID = 0x536e
 const TRACK_DEFAULT_ID = 0x88
-const TIMECODE_SCALE_ID = 0x2ad7b1
 
 const CONTENT_ENCODINGS_ID = 0x6d80
 const CONTENT_ENCODING_ID = 0x6240
@@ -26,30 +48,12 @@ const CONTENT_ENCODING_TYPE_ID = 0x5033
 const CONTENT_COMPRESSION_ID = 0x5034
 const CONTENT_COMPRESSION_ALGORITHM_ID = 0x4254
 
-const SEEK_HEAD_ID = 0x114d9b74
-const SEEK_ID = 0x4dbb
-const SEEK_TARGET_ID = 0x53ab
-const SEEK_POSITION_ID = 0x53ac
-
-const CUES_ID = 0x1c53bb6b
-const CUE_POINT_ID = 0xbb
-const CUE_TIME_ID = 0xb3
-const CUE_TRACK_POSITIONS_ID = 0xb7
-const CUE_TRACK_ID = 0xf7
-const CUE_CLUSTER_POSITION_ID = 0xf1
 const CUE_RELATIVE_POSITION_ID = 0xf0
 
-const CLUSTER_ID = 0x1f43b675
-const CLUSTER_TIMECODE_ID = 0xe7
-const SIMPLE_BLOCK_ID = 0xa3
-const BLOCK_GROUP_ID = 0xa0
-const BLOCK_ID = 0xa1
 const BLOCK_DURATION_ID = 0x9b
 
 const SUBTITLE_TRACK_TYPE = 0x11
 
-// An element header takes at most 4 bytes for the ID and 8 for the size.
-const MAX_HEADER_SIZE = 12
 // Enough to find out which track a block belongs to.
 const BLOCK_PEEK_SIZE = 64
 // Subtitle lines are almost always smaller than this, so one read gets all of it.
@@ -70,20 +74,6 @@ const SUPPORTED_TEXT_SUBTITLE_CODECS = new Set([
   "S_TEXT/SSA",
   "S_TEXT/WEBVTT",
 ])
-
-type Vint = {
-  length: number
-  value: number
-  unknown?: boolean
-}
-
-type ElementHeader = {
-  id: number
-  size: number
-  dataOffset: number
-  end: number
-  unknownSize: boolean
-}
 
 type SubtitleTrack = {
   trackNumber: number
@@ -106,24 +96,12 @@ type SubtitleBlock = {
   payload: Uint8Array
 }
 
-type Segment = {
-  start: number
-  end: number
-  timecodeScale: number
-  tracks: SubtitleTrack[]
-  cuesPosition: number | null
-  firstClusterPosition: number | null
-}
-
 type Cue = {
   trackNumber: number
   startUnit: number
   clusterPosition: number
   relativePosition: number | null
 }
-
-/** Reads part of the file. The result is shorter if the file ends before that. */
-type ReadBytes = (offset: number, length: number) => Promise<Uint8Array>
 
 type ParsedBlock = {
   trackNumber: number
@@ -133,110 +111,6 @@ type ParsedBlock = {
 }
 
 const textDecoder = new TextDecoder("utf-8")
-
-const readVint = (bytes: Uint8Array, offset: number, isSize: boolean): Vint | null => {
-  if (offset >= bytes.length) {
-    return null
-  }
-
-  const firstByte = bytes[offset]
-  if (firstByte === 0) {
-    return null
-  }
-
-  let length = 1
-  let mask = 0x80
-  while (length <= 8 && (firstByte & mask) === 0) {
-    mask >>= 1
-    length += 1
-  }
-
-  if (length > 8 || offset + length > bytes.length) {
-    return null
-  }
-
-  if (!isSize) {
-    let value = 0
-    for (let index = 0; index < length; index += 1) {
-      value = (value << 8) | bytes[offset + index]
-    }
-    return { length, value }
-  }
-
-  let value = BigInt(firstByte & (mask - 1))
-  for (let index = 1; index < length; index += 1) {
-    value = (value << 8n) | BigInt(bytes[offset + index])
-  }
-
-  const unknownValue = (1n << BigInt(length * 7)) - 1n
-  if (value === unknownValue) {
-    return { length, value: -1, unknown: true }
-  }
-
-  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
-    return null
-  }
-
-  return { length, value: Number(value) }
-}
-
-const readElementHeader = (
-  bytes: Uint8Array,
-  offset: number,
-  maxEnd: number,
-): ElementHeader | null => {
-  const id = readVint(bytes, offset, false)
-  if (!id) {
-    return null
-  }
-  const size = readVint(bytes, offset + id.length, true)
-  if (!size) {
-    return null
-  }
-
-  const dataOffset = offset + id.length + size.length
-  if (dataOffset > maxEnd) {
-    return null
-  }
-
-  const elementEnd = size.unknown ? maxEnd : Math.min(dataOffset + size.value, maxEnd)
-  if (elementEnd > maxEnd) {
-    return null
-  }
-
-  return {
-    id: id.value,
-    size: size.value,
-    dataOffset,
-    end: elementEnd,
-    unknownSize: Boolean(size.unknown),
-  }
-}
-
-function* readChildren(bytes: Uint8Array, start: number, end: number) {
-  let offset = start
-  while (offset < end) {
-    const element = readElementHeader(bytes, offset, end)
-    if (!element) return
-    yield element
-    if (element.end <= offset) return
-    offset = element.end
-  }
-}
-
-const readUnsignedInt = (bytes: Uint8Array, start: number, end: number): number => {
-  if (start >= end) {
-    return 0
-  }
-  let value = 0n
-  for (let index = start; index < end; index += 1) {
-    value = (value << 8n) | BigInt(bytes[index])
-  }
-  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
-    return Number.MAX_SAFE_INTEGER
-  }
-  return Number(value)
-}
 
 const readUtf8String = (bytes: Uint8Array, start: number, end: number) => {
   return textDecoder.decode(bytes.subarray(start, end)).replace(/\0+$/g, "")
@@ -514,23 +388,6 @@ const peekTrackNumber = (bytes: Uint8Array, element: ElementHeader) => {
   return null
 }
 
-const parseCuesPosition = (bytes: Uint8Array, start: number, end: number) => {
-  for (const seek of readChildren(bytes, start, end)) {
-    if (seek.id !== SEEK_ID) continue
-    let target = 0
-    let position: number | null = null
-    for (const element of readChildren(bytes, seek.dataOffset, seek.end)) {
-      if (element.id === SEEK_TARGET_ID) {
-        target = readUnsignedInt(bytes, element.dataOffset, element.end)
-      } else if (element.id === SEEK_POSITION_ID) {
-        position = readUnsignedInt(bytes, element.dataOffset, element.end)
-      }
-    }
-    if (target === CUES_ID) return position
-  }
-  return null
-}
-
 const parseCues = (bytes: Uint8Array, start: number, end: number) => {
   const cues: Cue[] = []
   for (const cuePoint of readChildren(bytes, start, end)) {
@@ -559,69 +416,25 @@ const parseCues = (bytes: Uint8Array, start: number, end: number) => {
   return cues
 }
 
-/** Reads everything in front of the actual media data. */
-const readSegment = async (read: ReadBytes, fileSize: number): Promise<Segment | null> => {
-  const readHeaderAt = async (position: number) => {
-    const bytes = await read(position, MAX_HEADER_SIZE)
-    const element = readElementHeader(bytes, 0, bytes.length)
-    if (!element) return null
-    const dataPosition = position + element.dataOffset
-    const end = element.unknownSize ? fileSize : Math.min(dataPosition + element.size, fileSize)
-    return { id: element.id, dataPosition, end }
-  }
-
-  let position = 0
-  let segment: Segment | null = null
-  while (position < fileSize && !segment) {
-    const element = await readHeaderAt(position)
-    if (!element) return null
-    if (element.id === SEGMENT_ID) {
-      segment = {
-        start: element.dataPosition,
-        end: element.end,
-        timecodeScale: DEFAULT_TIMECODE_SCALE_NS,
-        tracks: [],
-        cuesPosition: null,
-        firstClusterPosition: null,
-      }
+const readSubtitleTracks = async (read: ReadBytes, segment: Segment) => {
+  let timecodeScale = DEFAULT_TIMECODE_SCALE_NS
+  let tracks: SubtitleTrack[] = []
+  for (const { id, dataPosition, end } of segment.elements) {
+    if (id !== INFO_ID && id !== TRACKS_ID) continue
+    const bytes = await read(dataPosition, end - dataPosition)
+    if (id === INFO_ID) {
+      timecodeScale = parseInfo(bytes, 0, bytes.length)
+    } else {
+      tracks = parseTracks(bytes, 0, bytes.length)
     }
-    position = element.end
   }
-  if (!segment) return null
-
-  position = segment.start
-  while (position < segment.end) {
-    const element = await readHeaderAt(position)
-    if (!element) break
-    const { id, dataPosition, end } = element
-    if (id === CLUSTER_ID) {
-      segment.firstClusterPosition = position
-      break
-    }
-    if (id === CUES_ID) {
-      segment.cuesPosition = position
-    } else if (id === INFO_ID || id === TRACKS_ID || id === SEEK_HEAD_ID) {
-      const bytes = await read(dataPosition, end - dataPosition)
-      if (id === INFO_ID) {
-        segment.timecodeScale = parseInfo(bytes, 0, bytes.length)
-      } else if (id === TRACKS_ID) {
-        segment.tracks = parseTracks(bytes, 0, bytes.length)
-      } else {
-        const cuesPosition = parseCuesPosition(bytes, 0, bytes.length)
-        if (cuesPosition !== null) segment.cuesPosition = segment.start + cuesPosition
-      }
-    }
-    if (end <= position) break
-    position = end
-  }
-
-  segment.tracks.sort((trackA, trackB) => {
+  tracks.sort((trackA, trackB) => {
     if (trackA.isDefault !== trackB.isDefault) {
       return trackA.isDefault ? -1 : 1
     }
     return trackA.trackNumber - trackB.trackNumber
   })
-  return segment
+  return { timecodeScale, tracks }
 }
 
 /** Goes through the file from `start` to `end` and picks out the blocks of the given tracks. */
@@ -781,7 +594,8 @@ const getEndTime = (
 }
 
 const createParseResult = (
-  { tracks, timecodeScale }: Segment,
+  tracks: SubtitleTrack[],
+  timecodeScale: number,
   eventsByTrack: Map<number, SubtitleEvent[]>,
 ): ParseResult => {
   const timeScaleToMs = timecodeScale / 1_000_000
@@ -860,17 +674,13 @@ export const extractMkvSubtitles = async (
   signal: AbortSignal,
   onProgress: (result: ParseResult) => void,
 ): Promise<ParseResult> => {
-  const read: ReadBytes = async (offset, length) => {
-    signal.throwIfAborted()
-    const bytes = new Uint8Array(await file.slice(offset, offset + length).arrayBuffer())
-    signal.throwIfAborted()
-    return bytes
-  }
-
+  const read = createReader(file, signal)
   const segment = await readSegment(read, file.size)
-  if (!segment || segment.tracks.length === 0) return []
+  if (!segment) return []
+  const { timecodeScale, tracks } = await readSubtitleTracks(read, segment)
+  if (tracks.length === 0) return []
 
-  const tracksByNumber = new Map(segment.tracks.map((track) => [track.trackNumber, track]))
+  const tracksByNumber = new Map(tracks.map((track) => [track.trackNumber, track]))
   const trackNumbers = new Set(tracksByNumber.keys())
   const eventsByTrack = new Map<number, SubtitleEvent[]>()
 
@@ -902,11 +712,11 @@ export const extractMkvSubtitles = async (
     for await (const block of blocks) {
       await addBlock(block)
       if (performance.now() - lastProgressAt >= SCAN_PROGRESS_INTERVAL_MS) {
-        onProgress(createParseResult(segment, eventsByTrack))
+        onProgress(createParseResult(tracks, timecodeScale, eventsByTrack))
         lastProgressAt = performance.now()
       }
     }
   }
   signal.throwIfAborted()
-  return createParseResult(segment, eventsByTrack)
+  return createParseResult(tracks, timecodeScale, eventsByTrack)
 }

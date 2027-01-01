@@ -19,6 +19,7 @@ import {
   CanvasSink,
   EncodedPacketSink,
   Input,
+  MatroskaInputFormat,
   type AudioCodec,
   type InputAudioTrack,
   type InputVideoTrack,
@@ -28,6 +29,7 @@ import {
 } from "mediabunny"
 import type { PlayableMedia } from "../types/PlayableMedia"
 import { downmixToStereo } from "./downmix"
+import { addMissingMkvIndex } from "./mkvIndex"
 import { ScreenWakeLock } from "./screenWakeLock"
 
 // How far ahead of the playback position audio gets scheduled.
@@ -44,6 +46,8 @@ export interface PreparedMedia {
   inputs: Input[]
   videoTrack: InputVideoTrack | null
   audioTrack: InputAudioTrack | null
+  /** False for files that may have been cut off, whatever duration they claim to have. */
+  isDurationReliable: boolean
 }
 
 export interface MediabunnyPlayerCallbacks {
@@ -113,6 +117,18 @@ const canPlayNatively = async (track: InputVideoTrack | InputAudioTrack) => {
   )
 }
 
+const openInputs = (file: Blob) => {
+  // Audio gets a reader of its own, which jumps from one audio packet to the next.
+  // Otherwise its small reads have to wait for the video frames in between, and at
+  // ProRes bitrates (100+ MB/s) the sound arrives too late.
+  const videoInput = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
+  const audioInput = new Input({
+    source: new BlobSource(file, { useStreamReader: false }),
+    formats: ALL_FORMATS,
+  })
+  return [videoInput, audioInput]
+}
+
 /**
  * Opens a file for playback without the <video> element. Resolves to null when
  * the file should be left to <video>: either that can play all of it, or we
@@ -122,20 +138,13 @@ export const prepareMedia = async (
   file: File,
   { nativeFailed, onDecoderNeeded }: { nativeFailed: boolean; onDecoderNeeded?: () => void },
 ): Promise<PreparedMedia | null> => {
-  // Audio gets a reader of its own, which jumps from one audio packet to the next.
-  // Otherwise its small reads have to wait for the video frames in between, and at
-  // ProRes bitrates (100+ MB/s) the sound arrives too late.
-  const videoInput = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
-  const audioInput = new Input({
-    source: new BlobSource(file, { useStreamReader: false }),
-    formats: ALL_FORMATS,
-  })
-  const inputs = [videoInput, audioInput]
+  let inputs = openInputs(file)
   let prepared: PreparedMedia | null = null
   try {
+    const [videoInput, audioInput] = inputs
     if (!(await videoInput.canRead())) return null
-    const videoTrack = await videoInput.getPrimaryVideoTrack()
-    const audioTrack = await audioInput.getPrimaryAudioTrack()
+    let videoTrack = await videoInput.getPrimaryVideoTrack()
+    let audioTrack = await audioInput.getPrimaryAudioTrack()
 
     const isVideoNative = !nativeFailed && (!videoTrack || (await canPlayNatively(videoTrack)))
     const isAudioNative = !nativeFailed && (!audioTrack || (await canPlayNatively(audioTrack)))
@@ -147,7 +156,21 @@ export const prepareMedia = async (
     const isAudioDecodable = audioTrack !== null && (await canDecode(audioTrack))
     if (!isAudioDecodable && (isVideoNative || !videoTrack)) return null
 
-    prepared = { inputs, videoTrack, audioTrack: isAudioDecodable ? audioTrack : null }
+    const isMkv = (await videoInput.getFormat()) instanceof MatroskaInputFormat
+    const indexedFile = isMkv ? await addMissingMkvIndex(file).catch(() => null) : null
+    if (indexedFile) {
+      inputs.forEach((input) => input.dispose())
+      inputs = openInputs(indexedFile)
+      videoTrack = await inputs[0].getPrimaryVideoTrack()
+      audioTrack = await inputs[1].getPrimaryAudioTrack()
+    }
+
+    prepared = {
+      inputs,
+      videoTrack,
+      audioTrack: isAudioDecodable ? audioTrack : null,
+      isDurationReliable: !indexedFile,
+    }
     return prepared
   } finally {
     if (!prepared) inputs.forEach((input) => input.dispose())
@@ -163,6 +186,7 @@ export class MediabunnyPlayer implements PlayableMedia {
   private readonly inputs: Input[]
   private readonly videoTrack: InputVideoTrack | null
   private readonly audioTrack: InputAudioTrack | null
+  private readonly isDurationReliable: boolean
   private readonly canvas: HTMLCanvasElement
   private readonly callbacks: MediabunnyPlayerCallbacks
 
@@ -201,7 +225,7 @@ export class MediabunnyPlayer implements PlayableMedia {
   private intervalId = 0
 
   constructor(
-    { inputs, videoTrack, audioTrack }: PreparedMedia,
+    { inputs, videoTrack, audioTrack, isDurationReliable }: PreparedMedia,
     canvas: HTMLCanvasElement,
     volume: number,
     callbacks: MediabunnyPlayerCallbacks,
@@ -209,6 +233,7 @@ export class MediabunnyPlayer implements PlayableMedia {
     this.inputs = inputs
     this.videoTrack = videoTrack
     this.audioTrack = audioTrack
+    this.isDurationReliable = isDurationReliable
     this.canvas = canvas
     this.currentVolume = volume
     this.callbacks = callbacks
@@ -220,7 +245,9 @@ export class MediabunnyPlayer implements PlayableMedia {
     const startTimestamps = await Promise.all(tracks.map((track) => track.getFirstTimestamp()))
     const endTimestamps = await Promise.all(
       tracks.map(
-        async (track) => (await track.getDurationFromMetadata()) ?? (await track.computeDuration()),
+        async (track) =>
+          (this.isDurationReliable ? await track.getDurationFromMetadata() : null) ??
+          (await track.computeDuration()),
       ),
     )
     const startTimestamp = Math.max(Math.min(...startTimestamps), 0)
