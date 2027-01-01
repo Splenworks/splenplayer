@@ -66,7 +66,8 @@ const Tooltip: React.FC<PropsWithChildren<TooltipProps>> = ({
       <div className="peer">{children}</div>
       <div
         className={twJoin(
-          "absolute w-max bg-zinc-900/50 px-2 opacity-0 backdrop-blur-md transition-opacity duration-300 ease-in-out peer-hover:opacity-100",
+          // It may cover other controls, even while it's invisible.
+          "pointer-events-none absolute w-max bg-zinc-900/50 px-2 opacity-0 backdrop-blur-md transition-opacity duration-300 ease-in-out peer-hover:opacity-100",
           place === "top"
             ? "bottom-full -translate-y-0.5 pt-1 pb-2.5"
             : "top-full translate-y-0.5 pt-2.5 pb-1",
