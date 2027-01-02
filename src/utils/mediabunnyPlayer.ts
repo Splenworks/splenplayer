@@ -100,7 +100,7 @@ const loadDecoder = async (codec: VideoCodec | AudioCodec) => {
   }
 }
 
-const canDecode = async (track: InputVideoTrack | InputAudioTrack) => {
+export const canDecode = async (track: InputVideoTrack | InputAudioTrack) => {
   const codec = await track.getCodec()
   if (codec === null) return false
   if (await track.canDecode()) return true

@@ -81,6 +81,8 @@ const VideoControls: React.FC<VideoControlsProps> = ({
 
   useEffect(() => () => clearTimeout(revealTimeoutRef.current), [])
 
+  const currentMedia = mediaFiles[currentIndex]
+  const videoFile = currentMedia?.source === "file" && !isAudio ? currentMedia.file : null
   const canShowMediaList = showControls && mediaFiles.length >= 2
   const isMediaListVisible = isMediaListHovered && canShowMediaList
   const visibleTrackMenu = showControls ? openTrackMenu : null
@@ -189,6 +191,7 @@ const VideoControls: React.FC<VideoControlsProps> = ({
           setOpenTrackMenu={setOpenTrackMenu}
         />
         <ProgressBar
+          videoFile={videoFile}
           handleSeek={handleSeek}
           seekValue={seekValue}
           duration={duration}

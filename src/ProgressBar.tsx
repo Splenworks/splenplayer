@@ -1,14 +1,23 @@
-import React, { useEffect, useMemo, useRef, useState } from "react"
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import Slider from "./Slider"
 import { formatTime } from "./utils/number"
 
+const VideoPreview = lazy(() => import("./VideoPreview"))
+
 interface ProgressBarProps {
+  /** Null if there are no pictures to show. */
+  videoFile: File | null
   handleSeek: (e: React.ChangeEvent<HTMLInputElement>) => void
   seekValue: string
   duration: number
 }
 
-const ProgressBar: React.FC<ProgressBarProps> = ({ handleSeek, seekValue, duration }) => {
+const ProgressBar: React.FC<ProgressBarProps> = ({
+  videoFile,
+  handleSeek,
+  seekValue,
+  duration,
+}) => {
   const [isSeeking, setIsSeeking] = useState(false)
   const [localSeekValue, setLocalSeekValue] = useState(seekValue)
   const [hoverPercent, setHoverPercent] = useState<number | null>(null)
@@ -30,10 +39,8 @@ const ProgressBar: React.FC<ProgressBarProps> = ({ handleSeek, seekValue, durati
     return hoverPercent ?? percent
   }, [hoverPercent, isSeeking, inputValue])
 
-  const tooltipTime = useMemo(() => {
-    if (!Number.isFinite(duration) || duration <= 0) return "00:00"
-    return formatTime((duration / 100) * tooltipPercent)
-  }, [duration, tooltipPercent])
+  const hasDuration = Number.isFinite(duration) && duration > 0
+  const tooltipTime = hasDuration ? (duration / 100) * tooltipPercent : 0
 
   const updateHoverPercent = (clientX: number) => {
     const element = inputRef.current
@@ -49,12 +56,24 @@ const ProgressBar: React.FC<ProgressBarProps> = ({ handleSeek, seekValue, durati
     <div className="absolute right-2 bottom-2 left-2 mx-4 flex h-8 items-center justify-center">
       <div className="relative flex w-full items-center">
         {(isSeeking || hoverPercent !== null) && (
-          <div
-            className="pointer-events-none glass absolute -top-7 rounded px-2 py-0.5 text-xs font-medium text-white"
-            style={{ left: `${tooltipPercent}%`, transform: "translateX(-50%)" }}
-          >
-            {tooltipTime}
-          </div>
+          <>
+            {videoFile && hasDuration && (
+              <div
+                className="pointer-events-none absolute bottom-5 flex w-48 -translate-x-1/2 justify-center"
+                style={{ left: `clamp(6rem, ${tooltipPercent}%, 100% - 6rem)` }}
+              >
+                <Suspense>
+                  <VideoPreview file={videoFile} time={tooltipTime} />
+                </Suspense>
+              </div>
+            )}
+            <div
+              className="pointer-events-none glass absolute -top-7 rounded px-2 py-0.5 text-xs font-medium text-white"
+              style={{ left: `${tooltipPercent}%`, transform: "translateX(-50%)" }}
+            >
+              {formatTime(tooltipTime)}
+            </div>
+          </>
         )}
         <Slider
           autoFocus
