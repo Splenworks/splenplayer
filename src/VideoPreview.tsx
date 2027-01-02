@@ -33,7 +33,7 @@ const VideoPreview: React.FC<VideoPreviewProps> = ({ file, time }) => {
       width={MAX_WIDTH}
       height={MAX_HEIGHT}
       hidden={picturedFile !== file}
-      className="m-1 mb-0.5 max-h-27 max-w-48 rounded-md"
+      className="m-1 mb-0 max-h-27 max-w-48 rounded-md"
     />
   )
 }

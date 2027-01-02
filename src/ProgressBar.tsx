@@ -57,7 +57,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
       <div className="@container relative flex w-full items-center">
         {(isSeeking || hoverPercent !== null) && (
           <div
-            className="glass pointer-events-none absolute bottom-6 left-0 rounded text-center text-xs font-medium text-white has-[canvas:not([hidden])]:rounded-lg"
+            className="glass pointer-events-none absolute bottom-6 left-0 rounded text-xs font-medium text-white has-[canvas:not([hidden])]:rounded-lg"
             // Centered above the mouse, but it never goes beyond the ends of the bar.
             style={{
               transform: `translateX(clamp(0px, ${tooltipPercent}cqw - 50%, 100cqw - 100%))`,
@@ -68,7 +68,10 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
                 <VideoPreview file={videoFile} time={tooltipTime} />
               </Suspense>
             )}
-            <div className="px-2 py-0.5">{formatTime(tooltipTime)}</div>
+            <div className="flex h-5 items-center justify-center px-2">
+              {/* Centers the digits themselves, because fonts place them at different heights. */}
+              <span className="[text-box:trim-both_cap_alphabetic]">{formatTime(tooltipTime)}</span>
+            </div>
           </div>
         )}
         <Slider
