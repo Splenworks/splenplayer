@@ -29,6 +29,7 @@ import {
 } from "mediabunny"
 import type { MediaTrack } from "../types/MediaTrack"
 import type { PlayableMedia } from "../types/PlayableMedia"
+import { isFirefox } from "./browser"
 import { downmixToStereo } from "./downmix"
 import { addMissingMkvIndex } from "./mkvIndex"
 import { ScreenWakeLock } from "./screenWakeLock"
@@ -169,8 +170,8 @@ const findNativeAudioTrack = async (tracks: InputAudioTrack[], isMkv: boolean) =
     const isKnown = (await track.getCodec()) !== null
     if (isKnown && (await canPlayNatively(track))) nativeTracks.push(track)
   }
-  // Chromium ignores which track is the default one in MKV files.
-  if (isMkv) return nativeTracks[0]
+  // Firefox ignores which track is the default one, and Chromium does so in MKV files.
+  if (isFirefox || isMkv) return nativeTracks[0]
   for (const track of nativeTracks) {
     if ((await track.getDisposition()).default) return track
   }
@@ -194,6 +195,8 @@ export interface PrepareMediaResult {
   /** The audio tracks that MediabunnyPlayer can play. */
   audioTracks: MediaTrack[]
   audioTrackId: string | null
+  /** The audio track that <video> plays. Null if it can't play the file. */
+  nativeAudioTrackId: string | null
 }
 
 /** Opens a file for playback without the <video> element. */
@@ -201,7 +204,12 @@ export const prepareMedia = async (
   file: File,
   { skipNative, pickedAudioTrack, onDecoderNeeded }: PrepareMediaOptions,
 ): Promise<PrepareMediaResult> => {
-  const unplayable: PrepareMediaResult = { prepared: null, audioTracks: [], audioTrackId: null }
+  const unplayable: PrepareMediaResult = {
+    prepared: null,
+    audioTracks: [],
+    audioTrackId: null,
+    nativeAudioTrackId: null,
+  }
   let inputs = openInputs(file)
   let prepared: PreparedMedia | null = null
   try {
@@ -229,10 +237,12 @@ export const prepareMedia = async (
         : !primaryAudioTrack || (await canPlayNatively(primaryAudioTrack))
       // Switching to another audio track means to take over from <video>.
       const canSwitch = !videoTrack || (await isPlayable(videoTrack))
+      const nativeAudioTrackId = nativeAudioTrack ? String(nativeAudioTrack.id) : null
       native = {
         prepared: null,
         audioTracks: canSwitch ? audioTracks : [],
-        audioTrackId: nativeAudioTrack ? String(nativeAudioTrack.id) : null,
+        audioTrackId: nativeAudioTrackId,
+        nativeAudioTrackId,
       }
       if (isAudioNative) return native
     }
@@ -267,7 +277,12 @@ export const prepareMedia = async (
       audioTracks: allAudioTracks,
       isDurationReliable: !indexedFile,
     }
-    return { prepared, audioTracks, audioTrackId: audioTrack && String(audioTrack.id) }
+    return {
+      prepared,
+      audioTracks,
+      audioTrackId: audioTrack && String(audioTrack.id),
+      nativeAudioTrackId: native?.nativeAudioTrackId ?? null,
+    }
   } finally {
     if (!prepared) inputs.forEach((input) => input.dispose())
   }

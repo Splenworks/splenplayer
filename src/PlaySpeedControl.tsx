@@ -1,17 +1,22 @@
 import React from "react"
 import { twJoin } from "tailwind-merge"
+import IconButton from "./IconButton"
 import PlaySpeedButton from "./PlaySpeedButton"
 import PlaybackSpeedIcon from "./assets/icons/playback-speed.svg?react"
 
 interface PlaySpeedControlProps {
   playSpeed: number
   handlePlaybackSpeed: (speed: number) => void
+  disabled: boolean
 }
 
 const PlaySpeedControl: React.FC<PlaySpeedControlProps> = ({
   playSpeed,
   handlePlaybackSpeed,
+  disabled,
 }) => {
+  if (disabled) return <IconButton svgIcon={PlaybackSpeedIcon} disabled />
+
   const playSpeedOptions = [1, 1.2, 1.4, 1.6, 1.8, 2]
   return (
     <>

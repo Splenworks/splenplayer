@@ -2,6 +2,8 @@ export const isSafari = /^((?!chrome|android).)*safari/i.test(
   navigator.userAgent,
 )
 
+export const isFirefox = navigator.userAgent.includes("Firefox")
+
 export const isMac = (() => {
   // https://developer.mozilla.org/en-US/docs/Web/API/NavigatorID/userAgent#value
   const platformRegex = /\(.*\)/

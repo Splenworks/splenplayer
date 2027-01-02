@@ -38,6 +38,20 @@ interface VideoPlayerProps {
   onAudioTracksChange?: (selection: AudioTrackSelection | null) => void
 }
 
+const waitForEvent = (video: HTMLVideoElement, type: "loadedmetadata" | "seeked") =>
+  new Promise<void>((resolve, reject) => {
+    video.addEventListener(type, () => resolve(), { once: true })
+    video.addEventListener("error", () => reject(video.error), { once: true })
+  })
+
+/** Only Safari tells which audio track it plays. Returns -1 if that's unknown. */
+const getEnabledAudioTrackIndex = (video: HTMLVideoElement, trackCount: number) => {
+  const { audioTracks } = video as { audioTracks?: ArrayLike<{ enabled: boolean }> }
+  const enabled = Array.from(audioTracks ?? [], (track) => track.enabled)
+  const isClear = enabled.length === trackCount && enabled.filter(Boolean).length === 1
+  return isClear ? enabled.indexOf(true) : -1
+}
+
 const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
   (
     {
@@ -152,6 +166,8 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
       const playNatively = () => {
         // The object URL has to be created after commit; doing it during render causes
         // a throwaway StrictMode render in dev to produce a revoked blob request.
+        // It has to be a new one each time, or else <video> may not notice that it should load.
+        if (objectUrl) URL.revokeObjectURL(objectUrl)
         objectUrl = URL.createObjectURL(media.file)
         setLocalVideoSrc({ sourceKey, url: objectUrl })
       }
@@ -163,6 +179,8 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
       }
 
       let audioTracks: MediaTrack[] = []
+      // The one that <video> plays. Null if it can't play the file.
+      let nativeAudioTrackId: string | null = null
       // The one that is playing, and the one that should be.
       let audioTrackId: string | null = null
       let wantedAudioTrackId: string | null = null
@@ -208,6 +226,7 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
           if (!cancelled) {
             audioTracks = audio.audioTracks
             audioTrackId = wantedAudioTrackId = audio.audioTrackId
+            if (!skipNative) nativeAudioTrackId = audio.nativeAudioTrackId
             showAudioTracks()
           }
           if (cancelled || !prepared || !canvasRef.current) {
@@ -237,8 +256,33 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
         }
       }
 
-      /** Goes on without the <video> element from where it is. */
-      const takeOverFromNative = async (pickedAudioTrack: MediaTrack) => {
+      // Safari may prefer the language of the system over the default track.
+      const correctNativeAudioTrack = (video: HTMLVideoElement) => {
+        const index = getEnabledAudioTrackIndex(video, audioTracks.length)
+        if (index !== -1) nativeAudioTrackId = audioTracks[index].id
+      }
+
+      /** Lets the next player go on from where the current one is. */
+      const handOver = async (
+        current: PlayableMedia,
+        next: PlayableMedia,
+        waitUntilSeeked: () => Promise<void>,
+      ) => {
+        const wasPaused = current.paused
+        current.pause()
+        try {
+          next.volume = current.volume
+          next.currentTime = current.currentTime
+          // Only show the next player once it has a picture.
+          await waitUntilSeeked()
+          if (!wasPaused && !cancelled) await next.play()
+        } catch (error) {
+          if (!wasPaused && !cancelled) void current.play()
+          throw error
+        }
+      }
+
+      const switchToMediabunny = async (pickedAudioTrack: MediaTrack) => {
         const video = internalVideoRef.current
         const canvas = canvasRef.current
         if (!video || !canvas) return false
@@ -249,24 +293,20 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
         const { prepared } = await prepareMedia(media.file, { skipNative: true, pickedAudioTrack })
         if (!prepared) return false
 
-        let wasPaused = true
+        let handedOver = Promise.resolve()
         const nextPlayer = new MediabunnyPlayer(
           prepared,
           canvas,
           getVolume(),
           getCallbacks((target) => {
-            wasPaused = video.paused
-            video.pause()
-            target.currentTime = video.currentTime
+            handedOver = handOver(video, target, () => nextPlayer.seeked)
           }),
         )
         try {
           if (!cancelled) await nextPlayer.load()
-          // Only show the other player once it has a picture.
-          await nextPlayer.seeked
+          await handedOver
         } catch (error) {
           nextPlayer.destroy()
-          if (!cancelled && !wasPaused) void video.play()
           throw error
         }
         if (cancelled) {
@@ -274,17 +314,56 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
           return true
         }
         player = nextPlayer
-        handleNativeFailureRef.current = null
         setLocalVideoSrc(null)
         setMediabunnyPlayer(nextPlayer)
-        if (!wasPaused) await nextPlayer.play()
         return true
+      }
+
+      /** Goes back to <video>, the only one that can change the speed. */
+      const switchToNative = async (currentPlayer: MediabunnyPlayer, id: string) => {
+        const video = internalVideoRef.current
+        if (!video) return false
+        try {
+          const loaded = waitForEvent(video, "loadedmetadata")
+          playNatively()
+          await loaded
+          if (cancelled) return true
+          correctNativeAudioTrack(video)
+          if (video.videoWidth === 0 || id !== nativeAudioTrackId) {
+            throw new Error("The browser plays something else.")
+          }
+          await handOver(currentPlayer, video, () => waitForEvent(video, "seeked"))
+        } catch (error) {
+          if (cancelled) return true
+          console.error("Failed to go back to the <video> element:", error)
+          nativeAudioTrackId = null
+          setLocalVideoSrc(null)
+          return false
+        }
+        if (cancelled) return true
+        player = null
+        setMediabunnyPlayer(null)
+        currentPlayer.destroy()
+        return true
+      }
+
+      /** Leaves the track to <video> if possible, and all others to MediabunnyPlayer. */
+      const playAudioTrack = async (track: MediaTrack) => {
+        const { id } = track
+        if (id === nativeAudioTrackId && (!player || (await switchToNative(player, id)))) return
+        if (player) {
+          await player.selectAudioTrack(id)
+        } else if (!(await switchToMediabunny(track))) {
+          throw new Error(`Can't play audio track ${id}.`)
+        }
       }
 
       const selectAudioTrack = (id: string) => {
         const track = audioTracks.find((audioTrack) => audioTrack.id === id)
-        // Which track <video> plays is only a guess, so it may have to be picked anyway.
-        if (!track || (player && id === wantedAudioTrackId)) return
+        const video = internalVideoRef.current
+        if (!player && video) correctNativeAudioTrack(video)
+        const isSelected = id === wantedAudioTrackId && (player || id === nativeAudioTrackId)
+        if (!track || isSelected) return
         pickedAudioTrackRef.current = track
         wantedAudioTrackId = id
         showAudioTracks()
@@ -292,11 +371,7 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
           // Another one was picked in the meantime.
           if (cancelled || id !== wantedAudioTrackId) return
           try {
-            if (player) {
-              await player.selectAudioTrack(id)
-            } else if (!(await takeOverFromNative(track))) {
-              throw new Error(`Can't play audio track ${id}.`)
-            }
+            await playAudioTrack(track)
             audioTrackId = id
           } catch (error) {
             if (cancelled) return
@@ -311,6 +386,7 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
       handleNativeFailureRef.current = () => {
         // Only try once per file.
         handleNativeFailureRef.current = null
+        nativeAudioTrackId = null
         const isPlaying = queue.then(() => player !== null || playWithMediabunny(true))
         queue = isPlaying.then(() => {})
         return isPlaying
@@ -418,7 +494,11 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
 
     const isLocalFile = media?.source === "file"
 
+    // While the other player is active, <video> is either empty or about to take over again.
+    const isNativeActive = mediabunnyPlayer === null
+
     const handleNativeLoadedMetadata = (event: SyntheticEvent<HTMLVideoElement>) => {
+      if (!isNativeActive) return
       const video = event.currentTarget
       const handleNativeFailure = handleNativeFailureRef.current
       if (isLocalFile && media.type === "video" && video.videoWidth === 0 && handleNativeFailure) {
@@ -433,6 +513,7 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
     }
 
     const handleNativeError = (event: SyntheticEvent<HTMLVideoElement>) => {
+      if (!isNativeActive) return
       const video = event.currentTarget
       const { error, src } = video
       if (!isLocalFile || !error || src !== videoSrc) return
@@ -448,14 +529,15 @@ const VideoPlayer = forwardRef<PlayableMedia, VideoPlayerProps>(
           ref={internalVideoRef}
           className={twJoin(
             "max-h-full min-h-full min-w-full max-w-full",
-            mediabunnyPlayer && "hidden",
+            !isNativeActive && "hidden",
           )}
           onTimeUpdate={(event) => {
-            // Clearing it after another player took over counts as an update too.
-            if (!mediabunnyPlayer) onTimeUpdate?.(event.currentTarget)
+            if (isNativeActive) onTimeUpdate?.(event.currentTarget)
           }}
           onLoadedMetadata={handleNativeLoadedMetadata}
-          onEnded={(event) => onEnded?.(event.currentTarget)}
+          onEnded={(event) => {
+            if (isNativeActive) onEnded?.(event.currentTarget)
+          }}
           onError={handleNativeError}
         />
         <canvas

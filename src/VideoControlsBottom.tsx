@@ -122,11 +122,13 @@ const VideoControlsBottom: React.FC<VideoControlsBottomProps> = ({
             />
           </div>
         )}
-        {isPlaySpeedSupported && (
-          <div className={twMerge("relative", !hasSubtitles && "mr-0.5")}>
-            <PlaySpeedControl playSpeed={playSpeed} handlePlaybackSpeed={handlePlaybackSpeed} />
-          </div>
-        )}
+        <div className={twMerge("relative", !hasSubtitles && "mr-0.5")}>
+          <PlaySpeedControl
+            playSpeed={playSpeed}
+            handlePlaybackSpeed={handlePlaybackSpeed}
+            disabled={!isPlaySpeedSupported}
+          />
+        </div>
         <FullScreenButton
           isFullScreen={isFullScreen}
           onClick={() => {
