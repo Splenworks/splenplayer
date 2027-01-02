@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from "react"
-import { twJoin } from "tailwind-merge"
 import { VideoPreviewer } from "./utils/videoPreviewer"
 
 // Twice as large as on the screen, because many screens have that many pixels.
@@ -15,11 +14,11 @@ interface VideoPreviewProps {
 const VideoPreview: React.FC<VideoPreviewProps> = ({ file, time }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const previewerRef = useRef<VideoPreviewer | null>(null)
-  const [hasPicture, setHasPicture] = useState(false)
+  const [picturedFile, setPicturedFile] = useState<File | null>(null)
 
   useEffect(() => {
     if (!canvasRef.current) return
-    const previewer = new VideoPreviewer(file, canvasRef.current, () => setHasPicture(true))
+    const previewer = new VideoPreviewer(file, canvasRef.current, () => setPicturedFile(file))
     previewerRef.current = previewer
     return () => previewer.destroy()
   }, [file])
@@ -33,7 +32,8 @@ const VideoPreview: React.FC<VideoPreviewProps> = ({ file, time }) => {
       ref={canvasRef}
       width={MAX_WIDTH}
       height={MAX_HEIGHT}
-      className={twJoin("max-h-27 max-w-48 rounded ring ring-white/10", !hasPicture && "hidden")}
+      hidden={picturedFile !== file}
+      className="m-1 mb-0.5 max-h-27 max-w-48 rounded-md"
     />
   )
 }

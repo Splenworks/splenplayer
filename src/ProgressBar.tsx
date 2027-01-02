@@ -54,26 +54,22 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
 
   return (
     <div className="absolute right-2 bottom-2 left-2 mx-4 flex h-8 items-center justify-center">
-      <div className="relative flex w-full items-center">
+      <div className="@container relative flex w-full items-center">
         {(isSeeking || hoverPercent !== null) && (
-          <>
+          <div
+            className="glass pointer-events-none absolute bottom-6 left-0 rounded text-center text-xs font-medium text-white has-[canvas:not([hidden])]:rounded-lg"
+            // Centered above the mouse, but it never goes beyond the ends of the bar.
+            style={{
+              transform: `translateX(clamp(0px, ${tooltipPercent}cqw - 50%, 100cqw - 100%))`,
+            }}
+          >
             {videoFile && hasDuration && (
-              <div
-                className="pointer-events-none absolute bottom-5 flex w-48 -translate-x-1/2 justify-center"
-                style={{ left: `clamp(6rem, ${tooltipPercent}%, 100% - 6rem)` }}
-              >
-                <Suspense>
-                  <VideoPreview file={videoFile} time={tooltipTime} />
-                </Suspense>
-              </div>
+              <Suspense>
+                <VideoPreview file={videoFile} time={tooltipTime} />
+              </Suspense>
             )}
-            <div
-              className="pointer-events-none glass absolute -top-7 rounded px-2 py-0.5 text-xs font-medium text-white"
-              style={{ left: `${tooltipPercent}%`, transform: "translateX(-50%)" }}
-            >
-              {formatTime(tooltipTime)}
-            </div>
-          </>
+            <div className="px-2 py-0.5">{formatTime(tooltipTime)}</div>
+          </div>
         )}
         <Slider
           autoFocus
